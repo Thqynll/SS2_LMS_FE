@@ -16,4 +16,11 @@ axiosClient.interceptors.request.use((config) => {
   return config;
 });
 
+const handleLogout = () => {
+  localStorage.removeItem('token'); // Xóa token
+  window.location.href = '/login'; // Chuyển hướng về trang login
+};
+
+export { handleLogout };
+
 export default axiosClient;
