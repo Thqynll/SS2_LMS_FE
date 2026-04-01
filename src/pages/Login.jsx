@@ -1,11 +1,27 @@
-import React from 'react';
-import { Form, Input, Button, Checkbox, Divider } from 'antd';
-import { MailOutlined, LockOutlined, BookOutlined } from '@ant-design/icons';
-import { Link } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Form, Input, Button, Checkbox, Divider, message } from 'antd';
+import { UserOutlined, LockOutlined, BookOutlined } from '@ant-design/icons';
+import { Link, useNavigate } from 'react-router-dom';
+import { loginUser } from '../api/axiosClient';
 
 const Login = () => {
-  const onFinish = (values) => {
-    console.log('Success:', values);
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+
+  const onFinish = async (values) => {
+    setLoading(true);
+    try {
+      const data = await loginUser(values.username, values.password);
+      localStorage.setItem('token', data.access_token);
+      message.success('Login successful!');
+      navigate('/dashboard');
+    } catch (error) {
+      const errMsg =
+        error.response?.data?.detail || 'Login failed. Please try again.';
+      message.error(errMsg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -17,7 +33,7 @@ const Login = () => {
       position: 'relative'
     }}>
       {/* Header */}
-      <div style={{ padding: '24px 40px' }}>
+      <div style={{ padding: '24px 40px', borderBottom: '1px solid rgba(0, 0, 0, 0.08)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', fontSize: '20px', color: '#111' }}>
           <div style={{ backgroundColor: '#1890ff', color: 'white', padding: '6px', borderRadius: '6px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
             <BookOutlined style={{ fontSize: '16px' }} />
@@ -59,14 +75,14 @@ const Login = () => {
             requiredMark={false}
           >
             <Form.Item
-              label={<span style={{ fontWeight: 600, color: '#333' }}>Email Address</span>}
-              name="email"
-              rules={[{ required: true, type: 'email', message: 'Vui lòng nhập Email hợp lệ!' }]}
+              label={<span style={{ fontWeight: 600, color: '#333' }}>Username</span>}
+              name="username"
+              rules={[{ required: true, message: 'Please enter your username!' }]}
               style={{ marginBottom: '20px' }}
             >
               <Input
-                prefix={<MailOutlined style={{ color: '#bfbfbf', marginRight: '6px' }} />}
-                placeholder="name@example.com"
+                prefix={<UserOutlined style={{ color: '#bfbfbf', marginRight: '6px' }} />}
+                placeholder="your_username"
                 size="large"
                 style={{ borderRadius: '6px', padding: '10px 14px' }}
               />
@@ -103,6 +119,7 @@ const Login = () => {
                 htmlType="submit"
                 size="large"
                 block
+                loading={loading}
                 style={{
                   borderRadius: '6px',
                   height: '46px',

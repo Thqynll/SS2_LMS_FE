@@ -1,11 +1,29 @@
-import React from 'react';
-import { Form, Input, Button, Checkbox, Divider } from 'antd';
+import React, { useState } from 'react';
+import { Form, Input, Button, Checkbox, Divider, message } from 'antd';
 import { UserOutlined, MailOutlined, LockOutlined, BookOutlined, ArrowRightOutlined } from '@ant-design/icons';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { registerUser, loginUser } from '../api/axiosClient';
 
 const Signup = () => {
-  const onFinish = (values) => {
-    console.log('Success:', values);
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+
+  const onFinish = async (values) => {
+    setLoading(true);
+    try {
+      // 1. Register
+      await registerUser(values.fullName, values.email, values.password);
+      message.success('Account created successfully!');
+
+      // 2. Redirect to login
+      navigate('/login');
+    } catch (error) {
+      const errMsg =
+        error.response?.data?.detail || 'Registration failed. Please try again.';
+      message.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -16,7 +34,7 @@ const Signup = () => {
       backgroundColor: '#fff',
     }}>
       {/* Header */}
-      <div style={{ padding: '24px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ padding: '24px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(0, 0, 0, 0.08)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', fontSize: '20px', color: '#111' }}>
           <div style={{ backgroundColor: '#1890ff', color: 'white', padding: '6px', borderRadius: '6px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
             <BookOutlined style={{ fontSize: '16px' }} />
@@ -145,6 +163,7 @@ const Signup = () => {
                 htmlType="submit"
                 size="large"
                 block
+                loading={loading}
                 style={{
                   borderRadius: '6px',
                   height: '46px',
