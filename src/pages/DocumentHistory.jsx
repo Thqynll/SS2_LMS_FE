@@ -67,7 +67,8 @@ const DocumentHistory = () => {
 
   const menuRoutes = {
     '1': '/dashboard',
-    '2': '/document-content',
+    '2': '/my-documents',
+    '3': '/quiz',
   };
 
   const handleMenuClick = ({ key }) => {
@@ -127,7 +128,7 @@ const DocumentHistory = () => {
         }}>
           <div>
             <div style={{ fontSize: '12px', color: '#999', marginBottom: 2 }}>
-              Documents &gt; Intro to Deep Learning.pdf
+              <span onClick={() => navigate('/my-documents')} style={{ cursor: 'pointer', transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#999'}>Documents</span> &gt; Intro to Deep Learning.pdf
             </div>
             <div style={{ fontWeight: 700, fontSize: '16px', color: '#111' }}>
               Neural Networks Deep Dive

@@ -8,6 +8,8 @@ import GeneratedContent from './pages/GeneratedContent';
 import DocumentHistory from './pages/DocumentHistory';
 import DocumentSummarize from './pages/DocumentSummarize';
 import AIGeneratingModal from './pages/AIGeneratingModal';
+import MyDocuments from './pages/MyDocuments';
+import QuizPage from './pages/QuizPage';
 
 function App() {
   return (
@@ -17,10 +19,12 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/my-documents" element={<MyDocuments />} />
       <Route path="/document-content" element={<DocumentContent />} />
       <Route path="/generated-content" element={<GeneratedContent />} />
       <Route path="/document-history" element={<DocumentHistory />} />
       <Route path="/document-summarize" element={<DocumentSummarize />} />
+      <Route path="/quiz" element={<QuizPage />} />
       <Route path="/ai-generating" element={<AIGeneratingModal open={true} onCancel={() => window.history.back()} />} />
     </Routes>
   );

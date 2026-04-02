@@ -19,7 +19,7 @@ import {
   LogoutOutlined,
 } from '@ant-design/icons';
 
-import { uploadDocument } from '../api/axiosClient';
+import { uploadDocument, getDocumentList } from '../api/axiosClient';
 
 const { Sider, Content } = Layout;
 
@@ -38,7 +38,8 @@ const Dashboard = () => {
 
   const menuRoutes = {
     '1': '/dashboard',
-    '2': '/document-content',
+    '2': '/my-documents',
+    '3': '/quiz',
   };
 
   const handleMenuClick = ({ key }) => {
@@ -46,6 +47,35 @@ const Dashboard = () => {
   };
 
   const [uploading, setUploading] = React.useState(false);
+  const [data, setData] = React.useState([]);
+  const [totalCount, setTotalCount] = React.useState(0);
+  
+  React.useEffect(() => {
+    const fetchDocuments = async () => {
+      try {
+        const response = await getDocumentList();
+        if (response && response.documents) {
+            const formattedData = response.documents.map((doc, index) => ({
+                key: doc.document_id.toString(),
+                name: doc.file_name,
+                type: doc.file_type.toLowerCase(),
+                date: new Date(doc.upload_date).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric'
+                }),
+                size: (doc.size / 1024).toFixed(1) + ' MB' // size is KB based on context/json
+            }));
+            setData(formattedData);
+            setTotalCount(response.total_count || formattedData.length);
+        }
+      } catch (error) {
+         console.error('Error fetching document list:', error);
+         message.error('Failed to fetch recent documents.');
+      }
+    };
+    fetchDocuments();
+  }, []);
 
   const handleUpload = async (options) => {
     const { file, onSuccess, onError } = options;
@@ -54,6 +84,24 @@ const Dashboard = () => {
       await uploadDocument(file);
       message.success(`${file.name} file uploaded successfully.`);
       onSuccess('ok');
+      
+      // refresh the document list
+      const response = await getDocumentList();
+      if (response && response.documents) {
+          const formattedData = response.documents.map((doc, index) => ({
+              key: doc.document_id.toString(),
+              name: doc.file_name,
+              type: doc.file_type.toLowerCase(),
+              date: new Date(doc.upload_date).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric'
+              }),
+              size: (doc.size / 1024).toFixed(1) + ' MB'
+          }));
+          setData(formattedData);
+          setTotalCount(response.total_count || formattedData.length);
+      }
     } catch (error) {
       console.error('Upload Error:', error);
       message.error(`${file.name} file upload failed.`);
@@ -81,11 +129,14 @@ const Dashboard = () => {
       dataIndex: 'name',
       key: 'name',
       render: (text, record) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 600, color: '#222' }}>
+        <div 
+          onClick={() => navigate('/document-content')}
+          style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 600, color: '#222', cursor: 'pointer' }}
+        >
           {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '20px' }} />}
           {record.type === 'docx' && <FileWordOutlined style={{ color: '#1890ff', fontSize: '20px' }} />}
           {record.type === 'txt' && <FileTextOutlined style={{ color: '#52c41a', fontSize: '20px' }} />}
-          {text}
+          <span style={{ transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#222'}>{text}</span>
         </div>
       ),
     },
@@ -107,37 +158,6 @@ const Dashboard = () => {
       render: () => (
         <Button size="small" onClick={() => navigate('/document-content')} style={{ borderRadius: '6px', fontWeight: 600, color: '#1890ff', borderColor: '#dce8fc', backgroundColor: '#edf4ff', padding: '4px 16px', height: 'auto' }}>View</Button>
       ),
-    },
-  ];
-
-  const data = [
-    {
-      key: '1',
-      name: 'Introduction_to_Neural_Networks.pdf',
-      type: 'pdf',
-      date: 'Oct 24, 2023',
-      size: '2.4 MB',
-    },
-    {
-      key: '2',
-      name: 'Ethics_of_AI_Research.docx',
-      type: 'docx',
-      date: 'Oct 22, 2023',
-      size: '856 KB',
-    },
-    {
-      key: '3',
-      name: 'Project_Summary_Notes.txt',
-      type: 'txt',
-      date: 'Oct 20, 2023',
-      size: '45 KB',
-    },
-    {
-      key: '4',
-      name: 'Machine_Learning_Fundamentals.pdf',
-      type: 'pdf',
-      date: 'Oct 18, 2023',
-      size: '4.1 MB',
     },
   ];
 
@@ -248,7 +268,7 @@ const Dashboard = () => {
             {/* Recent Documents Section */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#111' }}>Recent Documents</h3>
-              <Button type="link" style={{ fontWeight: 600, padding: 0, fontSize: '14px' }}>View all</Button>
+              <Button type="link" onClick={() => navigate('/my-documents')} style={{ fontWeight: 600, padding: 0, fontSize: '14px' }}>View all</Button>
             </div>
 
             <div style={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #f0f0f0', overflow: 'hidden' }}>
@@ -257,10 +277,11 @@ const Dashboard = () => {
                 dataSource={data} 
                 pagination={{ 
                   position: ['bottomRight'],
-                  showTotal: (total, range) => <span style={{ color: '#888', fontWeight: 500 }}>Showing {range[1]} of 24 documents</span>,
+                  showTotal: (total, range) => <span style={{ color: '#888', fontWeight: 500 }}>Showing {range[1]} of {totalCount} documents</span>,
                   pageSize: 4,
                   size: 'small',
-                  style: { padding: '16px 24px', margin: 0, borderTop: '1px solid #f0f0f0', backgroundColor: '#fafbfc' }
+                  style: { padding: '16px 24px', margin: 0, borderTop: '1px solid #f0f0f0', backgroundColor: '#fafbfc' },
+                  total: totalCount
                 }} 
               />
             </div>

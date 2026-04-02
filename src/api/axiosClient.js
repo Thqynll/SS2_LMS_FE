@@ -122,6 +122,25 @@ export const generateQuiz = async (documentId, numQuestions = 5, difficulty = 'M
   return response.data;
 };
 
+/**
+ * GET /documents
+ * Requires Bearer token
+ * Returns: Array of documents
+ */
+export const getDocuments = async () => {
+  const response = await axiosClient.get('/documents');
+  return response.data;
+};
+
+/**
+ * GET /document_list
+ * Requires Bearer token
+ */
+export const getDocumentList = async (params = {}) => {
+  const response = await axiosClient.get('/document_list', { params });
+  return response.data;
+};
+
 // ──────────────────────────────────────────────
 // Utility
 // ──────────────────────────────────────────────
