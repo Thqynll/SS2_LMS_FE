@@ -4,7 +4,7 @@ const axiosClient = axios.create({
   baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
-    'ngrok-skip-browser-warning': 'true', // Skip ngrok browser warning
+    'ngrok-skip-browser-warning': 'true',
   },
 });
 
@@ -22,7 +22,6 @@ axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Only auto-logout if we're NOT on the login page already
       if (!window.location.pathname.includes('/login')) {
         localStorage.removeItem('token');
         window.location.href = '/login';
@@ -39,7 +38,6 @@ axiosClient.interceptors.response.use(
 /**
  * POST /auth/login
  * Content-Type: application/x-www-form-urlencoded
- * Body: { username, password }
  * Returns: { access_token, token_type }
  */
 export const loginUser = async (username, password) => {
@@ -53,12 +51,11 @@ export const loginUser = async (username, password) => {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
   });
-  return response.data; // { access_token, token_type }
+  return response.data;
 };
 
 /**
  * POST /auth/register
- * Content-Type: application/json
  * Body: { username, email, password }
  * Returns: { user_id, username, email }
  */
@@ -68,12 +65,11 @@ export const registerUser = async (username, email, password) => {
     email,
     password,
   });
-  return response.data; // { user_id, username, email }
+  return response.data;
 };
 
 /**
  * GET /auth/me
- * Requires Bearer token
  * Returns: { user_id, username, email }
  */
 export const getMe = async () => {
@@ -88,8 +84,6 @@ export const getMe = async () => {
 /**
  * POST /documents/upload
  * Content-Type: multipart/form-data
- * Body: file (binary)
- * Requires Bearer token
  */
 export const uploadDocument = async (file) => {
   const formData = new FormData();
@@ -104,9 +98,63 @@ export const uploadDocument = async (file) => {
 };
 
 /**
+ * GET /documents/
+ * Query params: search, file_type, status, page (default 1), page_size (default 10)
+ * Returns: { total_count, documents: DocumentResponse[] }
+ */
+export const getDocumentList = async (params = {}) => {
+  const response = await axiosClient.get('/documents/', { params });
+  return response.data;
+};
+
+/**
+ * GET /documents/{document_id}/status
+ * Returns processing status for a document
+ */
+export const getDocumentStatus = async (documentId) => {
+  const response = await axiosClient.get(`/documents/${documentId}/status`);
+  return response.data;
+};
+
+/**
+ * GET /documents/{document_id}/view
+ * Returns document content (PDF view data)
+ */
+export const viewDocument = async (documentId) => {
+  const response = await axiosClient.get(`/documents/${documentId}/view`);
+  return response.data;
+};
+
+/**
+ * GET /documents/{document_id}/summarize
+ * Returns AI-generated HTML summary
+ */
+export const getDocumentSummary = async (documentId) => {
+  const response = await axiosClient.get(`/documents/${documentId}/summarize`);
+  return response.data;
+};
+
+/**
+ * GET /documents/{document_id}/history-pro
+ * Returns document history events
+ */
+export const getDocumentHistory = async (documentId) => {
+  const response = await axiosClient.get(`/documents/${documentId}/history-pro`);
+  return response.data;
+};
+
+/**
+ * GET /documents/{document_id}/generated_content
+ * Returns AI-generated content for the document
+ */
+export const getGeneratedContent = async (documentId) => {
+  const response = await axiosClient.get(`/documents/${documentId}/generated_content`);
+  return response.data;
+};
+
+/**
  * POST /documents/{document_id}/generate-quiz
  * Query params: num_questions (default 5), difficulty (EASY|MEDIUM|HARD, default MEDIUM)
- * Requires Bearer token
  */
 export const generateQuiz = async (documentId, numQuestions = 5, difficulty = 'MEDIUM') => {
   const response = await axiosClient.post(
@@ -123,21 +171,11 @@ export const generateQuiz = async (documentId, numQuestions = 5, difficulty = 'M
 };
 
 /**
- * GET /documents
- * Requires Bearer token
- * Returns: Array of documents
+ * DELETE /documents/{document_id}/delete
+ * Deletes a document and its AI data
  */
-export const getDocuments = async () => {
-  const response = await axiosClient.get('/documents');
-  return response.data;
-};
-
-/**
- * GET /document_list
- * Requires Bearer token
- */
-export const getDocumentList = async (params = {}) => {
-  const response = await axiosClient.get('/document_list', { params });
+export const deleteDocument = async (documentId) => {
+  const response = await axiosClient.delete(`/documents/${documentId}/delete`);
   return response.data;
 };
 

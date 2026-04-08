@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Layout, Menu, Input, Button, Table, Badge, Avatar, message, Dropdown, Select } from 'antd';
+import { Layout, Menu, Input, Button, Table, Badge, Avatar, message, Dropdown, Select, Modal, Progress, Popconfirm } from 'antd';
 import {
   AppstoreOutlined,
   FileTextOutlined,
@@ -20,10 +20,12 @@ import {
   FilterOutlined,
   DownOutlined,
   EyeOutlined,
-  DeleteOutlined
+  DeleteOutlined,
+  SyncOutlined,
+  LoadingOutlined,
 } from '@ant-design/icons';
 
-import { getDocumentList } from '../api/axiosClient';
+import { getDocumentList, getDocumentStatus, deleteDocument, uploadDocument } from '../api/axiosClient';
 
 const { Sider, Content } = Layout;
 
@@ -53,54 +55,115 @@ const MyDocuments = () => {
 
   const [data, setData] = React.useState([]);
   const [totalCount, setTotalCount] = React.useState(0);
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const pageSize = 7;
   
   const [searchTerm, setSearchTerm] = React.useState('');
   const [typeFilter, setTypeFilter] = React.useState('All Document');
   const [statusFilter, setStatusFilter] = React.useState('All Status');
   
-  React.useEffect(() => {
-    const fetchDocuments = async () => {
-      try {
-        const params = {};
-        if (searchTerm) params.name = searchTerm;
-        if (typeFilter !== 'All Document') params.type = typeFilter;
-        if (statusFilter !== 'All Status') params.status = statusFilter;
+  // Track processing statuses: { document_id: { status, progress } }
+  const [processingStatuses, setProcessingStatuses] = React.useState({});
 
-        const response = await getDocumentList(params);
-        if (response && response.documents) {
-            const formattedData = response.documents.map((doc) => ({
-                key: doc.document_id.toString(),
-                name: doc.file_name,
-                type: doc.file_type.toLowerCase(),
-                date: new Date(doc.upload_date).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric'
-                }),
-                size: (doc.size / 1024).toFixed(1) + ' MB',
-                lastOpened: doc.last_opened ? new Date(doc.last_opened).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric'
-                }) : 'Yesterday',
-                status: doc.status || 'Pending'
-            }));
-            
-            setData(formattedData);
-            setTotalCount(response.total_count || formattedData.length);
-        }
-      } catch (error) {
-         console.error('Error fetching document list:', error);
-         message.error('Failed to fetch documents.');
+  const fetchDocuments = React.useCallback(async () => {
+    try {
+      const params = { page: currentPage, page_size: pageSize };
+      if (searchTerm) params.search = searchTerm;
+      if (typeFilter !== 'All Document') params.file_type = typeFilter;
+      if (statusFilter !== 'All Status') params.status = statusFilter;
+
+      const response = await getDocumentList(params);
+      if (response && response.documents) {
+          const formattedData = response.documents.map((doc) => ({
+              key: doc.document_id.toString(),
+              document_id: doc.document_id,
+              name: doc.file_name,
+              type: doc.file_type.toLowerCase(),
+              date: new Date(doc.upload_date).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric'
+              }),
+              size: doc.size >= 1024
+                ? (doc.size / 1024).toFixed(1) + ' MB'
+                : doc.size.toFixed(0) + ' KB',
+              lastOpened: doc.last_opened ? new Date(doc.last_opened).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric'
+              }) : '—',
+              status: doc.status || 'PENDING'
+          }));
+          
+          setData(formattedData);
+          setTotalCount(response.total_count || formattedData.length);
       }
-    };
-    
-    // Add small debounce for real-time text searching (optional, but good practice)
+    } catch (error) {
+       console.error('Error fetching document list:', error);
+       message.error('Failed to fetch documents.');
+    }
+  }, [currentPage, searchTerm, typeFilter, statusFilter]);
+
+  // Debounced fetch on filter changes
+  React.useEffect(() => {
     const timeoutId = setTimeout(() => {
         fetchDocuments();
     }, 300);
     return () => clearTimeout(timeoutId);
-  }, [searchTerm, typeFilter, statusFilter]);
+  }, [fetchDocuments]);
+
+  // Poll processing status every 3 seconds for PROCESSING documents
+  React.useEffect(() => {
+    const processingDocs = data.filter(d => d.status.toUpperCase() === 'PROCESSING');
+    if (processingDocs.length === 0) return;
+
+    const pollStatus = async () => {
+      for (const doc of processingDocs) {
+        try {
+          const statusData = await getDocumentStatus(doc.document_id);
+          setProcessingStatuses(prev => ({
+            ...prev,
+            [doc.document_id]: statusData
+          }));
+          // If status changed from PROCESSING -> COMPLETED/FAILED, refresh the list
+          if (statusData.status && statusData.status.toUpperCase() !== 'PROCESSING') {
+            fetchDocuments();
+          }
+        } catch (err) {
+          console.error(`Error polling status for doc ${doc.document_id}:`, err);
+        }
+      }
+    };
+
+    pollStatus(); // initial poll
+    const intervalId = setInterval(pollStatus, 3000);
+    return () => clearInterval(intervalId);
+  }, [data, fetchDocuments]);
+
+  const handleDeleteDocument = async (documentId) => {
+    try {
+      await deleteDocument(documentId);
+      message.success('Document deleted successfully.');
+      fetchDocuments();
+    } catch (error) {
+      console.error('Delete error:', error);
+      message.error('Failed to delete document.');
+    }
+  };
+
+  const handleUpload = async (options) => {
+    const { file, onSuccess, onError } = options;
+    try {
+      await uploadDocument(file);
+      message.success(`${file.name} uploaded successfully.`);
+      onSuccess('ok');
+      fetchDocuments();
+    } catch (error) {
+      console.error('Upload error:', error);
+      message.error(`${file.name} upload failed.`);
+      onError({ error });
+    }
+  };
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -114,26 +177,33 @@ const MyDocuments = () => {
     { key: 'logout', icon: <LogoutOutlined style={{ color: '#ff4d4f' }} />, label: <span style={{ color: '#ff4d4f', fontWeight: 600 }}>Log Out</span>, onClick: handleLogout },
   ];
 
-  const renderStatus = (status) => {
-      const lowerStatus = status.toLowerCase();
+  const renderStatus = (status, record) => {
+      const upperStatus = status.toUpperCase();
       let color = '#555';
       let bgColor = '#f5f5f5';
+      let icon = null;
 
-      if (lowerStatus === 'completed') {
+      if (upperStatus === 'COMPLETED') {
           color = '#52c41a';
           bgColor = '#f6ffed';
-      } else if (lowerStatus === 'failed') {
+      } else if (upperStatus === 'FAILED') {
           color = '#f5222d';
           bgColor = '#fff1f0';
-      } else if (lowerStatus === 'processing') {
+      } else if (upperStatus === 'PROCESSING') {
           color = '#1890ff';
           bgColor = '#e6f7ff';
-      } else if (lowerStatus === 'pending') {
+          icon = <LoadingOutlined style={{ marginRight: 4, fontSize: 11 }} />;
+      } else if (upperStatus === 'PENDING') {
           color = '#595959';
           bgColor = '#f5f5f5';
       }
 
+      // Show progress for processing docs
+      const procStatus = processingStatuses[record?.document_id];
+      const showProgress = upperStatus === 'PROCESSING' && procStatus && typeof procStatus.progress === 'number';
+
       return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <span style={{ 
               backgroundColor: bgColor, 
               color: color, 
@@ -141,10 +211,23 @@ const MyDocuments = () => {
               borderRadius: '20px', 
               fontWeight: 700, 
               fontSize: '12px',
-              textTransform: 'capitalize' 
+              textTransform: 'uppercase',
+              display: 'inline-flex',
+              alignItems: 'center',
+              width: 'fit-content',
           }}>
-              {status}
+              {icon}{status}
           </span>
+          {showProgress && (
+            <Progress 
+              percent={Math.round(procStatus.progress)} 
+              size="small" 
+              strokeColor="#1890ff" 
+              style={{ width: 100, marginTop: 2 }}
+              format={p => <span style={{ fontSize: 10 }}>{p}%</span>}
+            />
+          )}
+        </div>
       );
   };
 
@@ -155,7 +238,7 @@ const MyDocuments = () => {
       key: 'name',
       render: (text, record) => (
         <div 
-          onClick={() => navigate('/document-content')}
+          onClick={() => navigate(`/document-content?id=${record.document_id}`)}
           style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 700, color: '#222', cursor: 'pointer' }}
         >
           {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '18px' }} />}
@@ -187,7 +270,7 @@ const MyDocuments = () => {
         title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>STATUS</span>,
         dataIndex: 'status',
         key: 'status',
-        render: status => renderStatus(status),
+        render: (status, record) => renderStatus(status, record),
     },
     {
       title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px', paddingLeft: '8px' }}>ACTIONS</span>,
@@ -195,15 +278,24 @@ const MyDocuments = () => {
       render: (_, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <EyeOutlined 
-                onClick={() => navigate('/document-content')} 
+                onClick={() => navigate(`/document-content?id=${record.document_id}`)} 
                 style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
             />
             <EditOutlined 
                 style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
             />
-            <DeleteOutlined 
-                style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
-            />
+            <Popconfirm
+              title="Delete this document?"
+              description="This will permanently delete the document and all its AI data."
+              onConfirm={() => handleDeleteDocument(record.document_id)}
+              okText="Delete"
+              cancelText="Cancel"
+              okButtonProps={{ danger: true }}
+            >
+              <DeleteOutlined 
+                  style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
+              />
+            </Popconfirm>
         </div>
       ),
     },
@@ -297,14 +389,14 @@ const MyDocuments = () => {
                   placeholder="Filter by name..."
                   style={{ width: '240px', borderRadius: '6px', border: 'none', backgroundColor: '#f5f5f5', padding: '6px 12px' }}
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                 />
                 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '11px', fontWeight: 800, color: '#555', letterSpacing: '0.5px' }}>DOCUMENT TYPE</span>
                   <Select
                      value={typeFilter}
-                     onChange={setTypeFilter}
+                     onChange={(v) => { setTypeFilter(v); setCurrentPage(1); }}
                      bordered={false}
                      options={[
                          { value: 'All Document', label: <span style={{fontWeight: 600}}>All Document</span> },
@@ -320,7 +412,7 @@ const MyDocuments = () => {
                   <span style={{ fontSize: '11px', fontWeight: 800, color: '#555', letterSpacing: '0.5px' }}>STATUS</span>
                   <Select
                      value={statusFilter}
-                     onChange={setStatusFilter}
+                     onChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}
                      bordered={false}
                      options={[
                          { value: 'All Status', label: <span style={{fontWeight: 600}}>All Status</span> },
@@ -347,7 +439,9 @@ const MyDocuments = () => {
                 pagination={{ 
                   position: ['bottomRight'],
                   showTotal: (total, range) => <span style={{ color: '#888', fontWeight: 500 }}>Showing {range[1]} of {total} documents</span>,
-                  pageSize: 7,
+                  pageSize: pageSize,
+                  current: currentPage,
+                  onChange: (page) => setCurrentPage(page),
                   size: 'middle',
                   style: { padding: '16px 24px', margin: 0, borderTop: '1px solid #f0f0f0', backgroundColor: '#fafbfc' },
                   total: totalCount

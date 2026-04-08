@@ -50,32 +50,36 @@ const Dashboard = () => {
   const [data, setData] = React.useState([]);
   const [totalCount, setTotalCount] = React.useState(0);
   
-  React.useEffect(() => {
-    const fetchDocuments = async () => {
-      try {
-        const response = await getDocumentList();
-        if (response && response.documents) {
-            const formattedData = response.documents.map((doc, index) => ({
-                key: doc.document_id.toString(),
-                name: doc.file_name,
-                type: doc.file_type.toLowerCase(),
-                date: new Date(doc.upload_date).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric'
-                }),
-                size: (doc.size / 1024).toFixed(1) + ' MB' // size is KB based on context/json
-            }));
-            setData(formattedData);
-            setTotalCount(response.total_count || formattedData.length);
-        }
-      } catch (error) {
-         console.error('Error fetching document list:', error);
-         message.error('Failed to fetch recent documents.');
+  const fetchDocuments = React.useCallback(async () => {
+    try {
+      const response = await getDocumentList({ page: 1, page_size: 5 });
+      if (response && response.documents) {
+          const formattedData = response.documents.map((doc) => ({
+              key: doc.document_id.toString(),
+              document_id: doc.document_id,
+              name: doc.file_name,
+              type: doc.file_type.toLowerCase(),
+              date: new Date(doc.upload_date).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric'
+              }),
+              size: doc.size >= 1024
+                ? (doc.size / 1024).toFixed(1) + ' MB'
+                : doc.size.toFixed(0) + ' KB'
+          }));
+          setData(formattedData);
+          setTotalCount(response.total_count || formattedData.length);
       }
-    };
-    fetchDocuments();
+    } catch (error) {
+       console.error('Error fetching document list:', error);
+       message.error('Failed to fetch recent documents.');
+    }
   }, []);
+
+  React.useEffect(() => {
+    fetchDocuments();
+  }, [fetchDocuments]);
 
   const handleUpload = async (options) => {
     const { file, onSuccess, onError } = options;
@@ -84,24 +88,7 @@ const Dashboard = () => {
       await uploadDocument(file);
       message.success(`${file.name} file uploaded successfully.`);
       onSuccess('ok');
-      
-      // refresh the document list
-      const response = await getDocumentList();
-      if (response && response.documents) {
-          const formattedData = response.documents.map((doc, index) => ({
-              key: doc.document_id.toString(),
-              name: doc.file_name,
-              type: doc.file_type.toLowerCase(),
-              date: new Date(doc.upload_date).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric'
-              }),
-              size: (doc.size / 1024).toFixed(1) + ' MB'
-          }));
-          setData(formattedData);
-          setTotalCount(response.total_count || formattedData.length);
-      }
+      fetchDocuments();
     } catch (error) {
       console.error('Upload Error:', error);
       message.error(`${file.name} file upload failed.`);
@@ -130,7 +117,7 @@ const Dashboard = () => {
       key: 'name',
       render: (text, record) => (
         <div 
-          onClick={() => navigate('/document-content')}
+          onClick={() => navigate(`/document-content?id=${record.document_id}`)}
           style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 600, color: '#222', cursor: 'pointer' }}
         >
           {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '20px' }} />}
@@ -155,8 +142,8 @@ const Dashboard = () => {
     {
       title: <span style={{ fontSize: '12px', fontWeight: 700, color: '#888', paddingLeft: '8px' }}>ACTIONS</span>,
       key: 'action',
-      render: () => (
-        <Button size="small" onClick={() => navigate('/document-content')} style={{ borderRadius: '6px', fontWeight: 600, color: '#1890ff', borderColor: '#dce8fc', backgroundColor: '#edf4ff', padding: '4px 16px', height: 'auto' }}>View</Button>
+      render: (_, record) => (
+        <Button size="small" onClick={() => navigate(`/document-content?id=${record.document_id}`)} style={{ borderRadius: '6px', fontWeight: 600, color: '#1890ff', borderColor: '#dce8fc', backgroundColor: '#edf4ff', padding: '4px 16px', height: 'auto' }}>View</Button>
       ),
     },
   ];
