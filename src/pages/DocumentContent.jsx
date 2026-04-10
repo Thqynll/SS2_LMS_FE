@@ -36,7 +36,11 @@ import {
   PrinterOutlined,
   DownloadOutlined,
   UserOutlined,
-  LogoutOutlined
+  LogoutOutlined,
+  FilePdfOutlined
+} from '@ant-design/icons';
+
+const { Sider, Content } = Layout;
 
 const DocumentContent = () => {
   const navigate = useNavigate();
@@ -205,6 +209,17 @@ const DocumentContent = () => {
     navigate(`${tabRoutes[key]}?id=${documentId}`);
   };
 
+  const handleMenuClick = ({ key }) => {
+    const routes = {
+      '1': '/dashboard',
+      '2': '/my-documents',
+      '3': '/quiz',
+      '4': '/essay',
+      '5': '/mindmap'
+    };
+    if (routes[key]) navigate(routes[key]);
+  };
+
     const menuItems = [
     { key: '1', icon: <AppstoreOutlined />, label: 'Dashboard' },
     { key: '2', icon: <FileTextOutlined />, label: 'My Document' },
@@ -293,7 +308,7 @@ const DocumentContent = () => {
                     <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>{docInfo?.file_type?.toUpperCase() || 'DOCUMENT'}</span>
                   </div>
                   <span style={{ color: '#888', fontSize: '13px', fontWeight: 500 }}>
-                    Uploaded: {docInfo?.upload_date ? new Date(docInfo.upload_date).toLocaleDateString() : '—'} • {docInfo ? (docInfo.size >= 1024 ? (docInfo.size / 1024).toFixed(1) + ' MB' : docInfo.size.toFixed(0) + ' KB') : '—'}
+                    Uploaded: {docInfo?.upload_date ? new Date(docInfo.upload_date).toLocaleDateString() : '—'} • {docInfo?.size ? (docInfo.size >= 1024 ? (docInfo.size / 1024).toFixed(1) + ' MB' : docInfo.size.toFixed(0) + ' KB') : '—'}
                   </span>
                 </div>
                 <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#111', margin: 0, lineHeight: 1.3 }}>

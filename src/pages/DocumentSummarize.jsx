@@ -12,8 +12,6 @@ import { Layout,
   message,
   Dropdown } from 'antd';
 import AIGeneratingModal from './AIGeneratingModal';
-  Dropdown } from 'antd';
-import AIGeneratingModal from './AIGeneratingModal';
 import { generateQuiz,
   getDocumentSummary,
   getDocumentList } from '../api/axiosClient';
@@ -36,6 +34,9 @@ import {
   UserOutlined,
   LogoutOutlined,
   BuildOutlined
+} from '@ant-design/icons';
+const { Sider, Content } = Layout;
+
 const DocumentSummarize = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -113,6 +114,17 @@ const DocumentSummarize = () => {
 
   const handleTabChange = (key) => {
     navigate(`${tabRoutes[key]}?id=${documentId}`);
+  };
+
+  const handleMenuClick = ({ key }) => {
+    const routes = {
+      '1': '/dashboard',
+      '2': '/my-documents',
+      '3': '/quiz',
+      '4': '/essay',
+      '5': '/mindmap'
+    };
+    if (routes[key]) navigate(routes[key]);
   };
 
     const menuItems = [

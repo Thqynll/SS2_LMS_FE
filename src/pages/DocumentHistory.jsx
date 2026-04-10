@@ -34,7 +34,11 @@ import {
   StarFilled,
   UserOutlined,
   LogoutOutlined,
-  BuildOutlined
+  BuildOutlined,
+  SyncOutlined
+} from '@ant-design/icons';
+const { Sider, Content } = Layout;
+
 const DocumentHistory = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -140,6 +144,17 @@ const DocumentHistory = () => {
 
   const handleTabChange = (key) => {
     navigate(`${tabRoutes[key]}?id=${documentId}`);
+  };
+
+  const handleMenuClick = ({ key }) => {
+    const routes = {
+      '1': '/dashboard',
+      '2': '/my-documents',
+      '3': '/quiz',
+      '4': '/essay',
+      '5': '/mindmap'
+    };
+    if (routes[key]) navigate(routes[key]);
   };
 
     const menuItems = [
@@ -267,75 +282,147 @@ const DocumentHistory = () => {
               <h2 style={{ margin: 0, fontWeight: 800, fontSize: 20, color: '#111' }}>Document History</h2>
             </div>
 
-            {/* History List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 32 }}>
+            {/* History List Container */}
+            <div style={{ 
+              backgroundColor: '#fff', 
+              borderRadius: 16, 
+              border: '1px solid #f0f0f0', 
+              padding: '40px',
+              boxShadow: '0 4px 20px rgba(0,0,0,0.02)'
+            }}>
               {loading ? (
                 <div style={{ textAlign: 'center', padding: '40px 0' }}><Spin size="large" /></div>
               ) : historyInfo && historyInfo.length > 0 ? (
-                historyInfo.map((item, index) => {
-                  const status = (item.status || '').toUpperCase();
-                  const isCompleted = status === 'COMPLETED' || status === 'SUCCESS' || status === 'DONE';
-                  const isFailed = status === 'FAILED' || status === 'ERROR';
-                  const isProcessing = status === 'PROCESSING' || status === 'IN_PROGRESS' || status === 'PENDING';
-                  const title = item.action || item.event_type || item.title || `Event ${index + 1}`;
-                  const desc = item.description || item.details || item.message || '';
-                  const date = item.timestamp || item.created_at || item.event_date || new Date().toISOString();
+                <div style={{ position: 'relative' }}>
+                  {historyInfo.map((item, index) => {
+                    const status = (item.status || 'COMPLETED').toUpperCase();
+                    const isCompleted = status === 'COMPLETED' || status === 'SUCCESS' || status === 'DONE';
+                    const isProcessing = status === 'PROCESSING' || status === 'IN_PROGRESS' || status === 'PENDING';
+                    
+                    const itemType = (item.type || 'SYSTEM').toUpperCase();
+                    
+                    // Thử lấy tên từ nhiều nguồn khác nhau để tránh hiện "Event"
+                    const title = item.name || 
+                                  item.title || 
+                                  item.action_name || 
+                                  item.event_name || 
+                                  item.action || 
+                                  item.event_type || 
+                                  `Action ${index + 1}`;
 
-                  let iconBg = '#e6f7ff';
-                  let iconColor = '#1890ff';
-                  let badgeBg = '#f6ffed';
-                  let badgeColor = '#52c41a';
-                  let badgeText = status || 'COMPLETED';
+                    const desc = item.description || item.details || item.message || '';
+                    const date = new Date(item.timestamp || item.created_at || item.event_date || new Date());
+                    
+                    // Formatting date as "Oct 25, 2023 • 14:20"
+                    const formattedDate = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + 
+                                         ' • ' + 
+                                         date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-                  if (isFailed) {
-                    iconBg = '#fff1f0'; iconColor = '#f5222d';
-                    badgeBg = '#fff1f0'; badgeColor = '#f5222d';
-                  } else if (isProcessing) {
-                    iconBg = '#fff7e6'; iconColor = '#fa8c16';
-                    badgeBg = '#fff7e6'; badgeColor = '#fa8c16';
-                  } else if (isCompleted) {
-                    iconBg = '#e6f7ff'; iconColor = '#1890ff';
-                    badgeBg = '#f6ffed'; badgeColor = '#52c41a';
-                  }
+                    // Type-based configuration
+                    const typeConfig = {
+                      QUIZ: { icon: EditOutlined, color: '#1890ff', bg: '#e6f4ff', label: 'Quiz' },
+                      ESSAY: { icon: FileTextOutlined, color: '#52c41a', bg: '#f6ffed', label: 'Essay' },
+                      MINDMAP: { icon: NodeIndexOutlined, color: '#faad14', bg: '#fff7e6', label: 'Mindmap' },
+                      'STUDY PLAN': { icon: BuildOutlined, color: '#722ed1', bg: '#f9f0ff', label: 'Study Plan' },
+                      SYSTEM: { icon: CheckCircleFilled, color: '#8c8c8c', bg: '#f5f5f5', label: 'System' }
+                    };
 
-                  return (
-                    <div key={item.event_id || item.history_id || index} style={{
-                      backgroundColor: '#fff',
-                      borderRadius: 12,
-                      border: '1px solid #f0f0f0',
-                      padding: '20px 24px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between'
-                    }}>
-                      <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-                        <div style={{
-                          width: 48, height: 48, borderRadius: 12,
-                          backgroundColor: iconBg, display: 'flex',
-                          alignItems: 'center', justifyContent: 'center',
-                          fontSize: 24, color: iconColor
+                    const config = typeConfig[itemType] || typeConfig.SYSTEM;
+                    const IconComponent = isProcessing ? SyncOutlined : config.icon;
+                    const statusColor = isProcessing ? '#faad14' : (status === 'FAILED' ? '#f5222d' : config.color);
+
+                    return (
+                      <div key={item.id || item.event_id || index} style={{ 
+                        position: 'relative', 
+                        display: 'flex', 
+                        gap: 24, 
+                        marginBottom: index === historyInfo.length - 1 ? 0 : 40 
+                      }}>
+                        {/* Vertical line connector */}
+                        {index !== historyInfo.length - 1 && (
+                          <div style={{ 
+                            position: 'absolute', 
+                            left: 20, 
+                            top: 40, 
+                            bottom: -40, 
+                            width: 2, 
+                            borderLeft: '2px dashed #f0f0f0',
+                            zIndex: 0 
+                          }} />
+                        )}
+                        
+                        {/* Icon Container */}
+                        <div style={{ 
+                          width: 42, 
+                          height: 42, 
+                          borderRadius: '50%', 
+                          backgroundColor: isProcessing ? '#fff7e6' : config.bg, 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          justifyContent: 'center',
+                          zIndex: 1,
+                          flexShrink: 0
                         }}>
-                          {isCompleted ? <CheckCircleFilled /> : <ClockCircleOutlined />}
+                          <IconComponent style={{ fontSize: 20, color: isProcessing ? '#faad14' : config.color }} />
                         </div>
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 16, color: '#111', marginBottom: 4 }}>{title}</div>
+
+                        {/* Event Content */}
+                        <div style={{ flex: 1, paddingTop: 4 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
+                             <div style={{ flex: 1 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#111' }}>{title}</h3>
+                                  <span style={{ 
+                                    padding: '2px 10px', 
+                                    backgroundColor: config.bg, 
+                                    color: config.color, 
+                                    borderRadius: 6, 
+                                    fontSize: 11, 
+                                    fontWeight: 800,
+                                    textTransform: 'uppercase',
+                                    letterSpacing: '0.5px',
+                                    border: `1px solid ${config.color}20`
+                                  }}>
+                                    {config.label}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: 13, color: '#999', marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  {formattedDate} 
+                                  <span style={{ color: '#ddd' }}>•</span>
+                                  <span style={{ color: statusColor, fontWeight: 700 }}>{status.charAt(0) + status.slice(1).toLowerCase()}</span>
+                                </div>
+                             </div>
+                          </div>
+                          
                           {desc && (
-                            <p style={{ color: '#555', fontSize: 14, margin: '0 0 4px', maxWidth: 650 }}>
+                            <p style={{ margin: '12px 0 0', color: '#777', fontSize: 14, lineHeight: 1.6, maxWidth: 600 }}>
                               {desc}
                             </p>
                           )}
-                          <div style={{ fontSize: 13, color: '#999' }}>{new Date(date).toLocaleString()}</div>
+
+                          {item.score !== undefined && (
+                            <div style={{ 
+                              marginTop: 16, 
+                              display: 'inline-flex', 
+                              alignItems: 'center', 
+                              gap: 8, 
+                              padding: '6px 16px', 
+                              backgroundColor: '#f0f7ff', 
+                              borderRadius: 8,
+                              border: '1px solid #d0e4ff'
+                            }}>
+                              <StarFilled style={{ color: '#1890ff', fontSize: 13 }} />
+                              <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 13 }}>Score: {item.score}%</span>
+                            </div>
+                          )}
                         </div>
                       </div>
-                      <div style={{ display: 'inline-flex', padding: '6px 16px', backgroundColor: badgeBg, color: badgeColor, borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
-                        {badgeText}
-                      </div>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
               ) : (
                 <div style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
-                  No history found
+                  No history found for this document.
                 </div>
               )}
             </div>

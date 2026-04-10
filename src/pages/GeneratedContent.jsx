@@ -38,6 +38,9 @@ import {
   UserOutlined,
   LogoutOutlined,
   BuildOutlined
+} from '@ant-design/icons';
+const { Sider, Content } = Layout;
+
 const GeneratedContent = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -225,6 +228,17 @@ const GeneratedContent = () => {
 
   const handleTabChange = (key) => {
     navigate(`${tabRoutes[key]}?id=${documentId}`);
+  };
+
+  const handleMenuClick = ({ key }) => {
+    const routes = {
+      '1': '/dashboard',
+      '2': '/my-documents',
+      '3': '/quiz',
+      '4': '/essay',
+      '5': '/mindmap'
+    };
+    if (routes[key]) navigate(routes[key]);
   };
 
     const menuItems = [

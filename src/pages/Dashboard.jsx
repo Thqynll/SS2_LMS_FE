@@ -29,7 +29,9 @@ import {
   UserOutlined,
   LogoutOutlined,
   BuildOutlined
+} from '@ant-design/icons';
 const { Sider, Content } = Layout;
+import { getDocumentList, uploadDocument } from '../api/axiosClient';
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -62,8 +64,6 @@ const Dashboard = () => {
     };
     if (routes[key]) navigate(routes[key]);
   };
-    if (routes[key]) navigate(routes[key]);
-  };
 
   const [uploading, setUploading] = React.useState(false);
   const [data, setData] = React.useState([]);
@@ -72,24 +72,23 @@ const Dashboard = () => {
   const fetchDocuments = React.useCallback(async () => {
     try {
       const response = await getDocumentList({ page: 1, page_size: 5 });
-      if (response && response.documents) {
-        const formattedData = response.documents.map((doc) => ({
-          key: doc.document_id.toString(),
-          document_id: doc.document_id,
-          name: doc.file_name,
-          type: doc.file_type.toLowerCase(),
-          date: new Date(doc.upload_date).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-          }),
-          size: doc.size >= 1024
-            ? (doc.size / 1024).toFixed(1) + ' MB'
-            : doc.size.toFixed(0) + ' KB'
-        }));
-        setData(formattedData);
-        setTotalCount(response.total_count || formattedData.length);
-      }
+      // Support both { documents: [] } and direct array responses
+      const docsArray = response?.documents || (Array.isArray(response) ? response : []);
+      
+      const formattedData = docsArray.map((doc) => ({
+        key: (doc.document_id || doc.id || Math.random()).toString(),
+        document_id: doc.document_id || doc.id,
+        name: doc.file_name || doc.name || 'Untitled Document',
+        type: (doc.file_type || doc.type || 'pdf').toLowerCase(),
+        date: doc.upload_date 
+          ? new Date(doc.upload_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+          : 'N/A',
+        size: doc.size 
+          ? (doc.size >= 1024 ? (doc.size / 1024).toFixed(1) + ' MB' : doc.size.toFixed(0) + ' KB')
+          : '0 KB'
+      }));
+      setData(formattedData);
+      setTotalCount(response?.total_count || formattedData.length);
     } catch (error) {
       console.error('Error fetching document list:', error);
       message.error('Failed to fetch recent documents.');
@@ -134,17 +133,20 @@ const Dashboard = () => {
       title: <span style={{ fontSize: '12px', fontWeight: 700, color: '#888' }}>DOCUMENT NAME</span>,
       dataIndex: 'name',
       key: 'name',
-      render: (text, record) => (
-        <div
-          onClick={() => navigate(`/document-content?id=${record.document_id}`)}
-          style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 600, color: '#222', cursor: 'pointer' }}
-        >
-          {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '20px' }} />}
-          {record.type === 'docx' && <FileWordOutlined style={{ color: '#1890ff', fontSize: '20px' }} />}
-          {record.type === 'txt' && <FileTextOutlined style={{ color: '#52c41a', fontSize: '20px' }} />}
-          <span style={{ transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#222'}>{text}</span>
-        </div>
-      ),
+      render: (text, record) => {
+        const docId = record.document_id || record.id || record.key;
+        return (
+          <div
+            onClick={() => navigate(`/document-content?id=${docId}`)}
+            style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 600, color: '#222', cursor: 'pointer' }}
+          >
+            {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '20px' }} />}
+            {record.type === 'docx' && <FileWordOutlined style={{ color: '#1890ff', fontSize: '20px' }} />}
+            {record.type === 'txt' && <FileTextOutlined style={{ color: '#52c41a', fontSize: '20px' }} />}
+            <span style={{ transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#222'}>{text}</span>
+          </div>
+        );
+      },
     },
     {
       title: <span style={{ fontSize: '12px', fontWeight: 700, color: '#888' }}>UPLOAD DATE</span>,
@@ -161,9 +163,18 @@ const Dashboard = () => {
     {
       title: <span style={{ fontSize: '12px', fontWeight: 700, color: '#888', paddingLeft: '8px' }}>ACTIONS</span>,
       key: 'action',
-      render: (_, record) => (
-        <Button size="small" onClick={() => navigate(`/document-content?id=${record.document_id}`)} style={{ borderRadius: '6px', fontWeight: 600, color: '#1890ff', borderColor: '#dce8fc', backgroundColor: '#edf4ff', padding: '4px 16px', height: 'auto' }}>View</Button>
-      ),
+      render: (_, record) => {
+        const docId = record.document_id || record.id || record.key;
+        return (
+          <Button 
+            size="small" 
+            onClick={(e) => { e.stopPropagation(); navigate(`/document-content?id=${docId}`); }} 
+            style={{ borderRadius: '6px', fontWeight: 600, color: '#1890ff', borderColor: '#dce8fc', backgroundColor: '#edf4ff', padding: '4px 16px', height: 'auto' }}
+          >
+            View
+          </Button>
+        );
+      },
     },
   ];
 

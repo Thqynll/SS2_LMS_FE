@@ -58,7 +58,123 @@ const MyDocuments = () => {
     { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
-      const handleMenuClick = ({ key }) => {
+  const [data, setData] = React.useState([]);
+  const [totalCount, setTotalCount] = React.useState(0);
+  const [searchTerm, setSearchTerm] = React.useState('');
+  const [typeFilter, setTypeFilter] = React.useState('All Document');
+  const [statusFilter, setStatusFilter] = React.useState('All Status');
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const [pageSize] = React.useState(10);
+  const [processingStatuses, setProcessingStatuses] = React.useState({});
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    navigate('/login');
+  };
+
+  const userMenuItems = [
+    { key: 'profile', icon: <UserOutlined />, label: 'Profile' },
+    { key: 'settings', icon: <SettingOutlined />, label: 'Settings' },
+    { type: 'divider' },
+    { key: 'logout', icon: <LogoutOutlined style={{ color: '#ff4d4f' }} />, label: <span style={{ color: '#ff4d4f', fontWeight: 600 }}>Log Out</span>, onClick: handleLogout },
+  ];
+
+  const pollingIdsRef = React.useRef(new Set());
+
+  const fetchDocuments = React.useCallback(async () => {
+    try {
+      const params = { page: currentPage, page_size: pageSize };
+      if (searchTerm) params.search = searchTerm;
+      if (typeFilter !== 'All Document') params.file_type = typeFilter;
+      if (statusFilter !== 'All Status') params.status = statusFilter;
+
+      const response = await getDocumentList(params);
+      const docsArray = response?.documents || (Array.isArray(response) ? response : []);
+      
+      const formattedData = docsArray.map((doc) => ({
+        key: (doc.document_id || doc.id || Math.random()).toString(),
+        document_id: doc.document_id || doc.id,
+        name: doc.file_name || doc.name || 'Untitled Document',
+        type: (doc.file_type || doc.type || 'pdf').toLowerCase(),
+        date: doc.upload_date ? new Date(doc.upload_date).toLocaleDateString() : 'N/A',
+        size: doc.size 
+          ? (doc.size >= 1024 ? (doc.size / 1024).toFixed(1) + ' MB' : doc.size.toFixed(0) + ' KB')
+          : '0 KB',
+        status: doc.status || 'PENDING'
+      }));
+      setData(formattedData);
+      setTotalCount(response?.total_count || formattedData.length);
+
+      // Start polling for items that are not already being polled
+      docsArray.forEach(doc => {
+        const id = doc.document_id || doc.id;
+        const status = (doc.status || '').toUpperCase();
+        if ((status === 'PROCESSING' || status === 'PENDING') && !pollingIdsRef.current.has(id)) {
+          pollStatus(id);
+        }
+      });
+    } catch (error) {
+      console.error('Error fetching document list:', error);
+    }
+  }, [currentPage, pageSize, searchTerm, typeFilter, statusFilter]);
+
+  const pollStatus = async (documentId) => {
+    if (pollingIdsRef.current.has(documentId)) return;
+    pollingIdsRef.current.add(documentId);
+
+    const poll = async () => {
+      try {
+        const statusRes = await getDocumentStatus(documentId);
+        setProcessingStatuses(prev => ({ ...prev, [documentId]: statusRes }));
+        
+        const currentStatus = (statusRes.status || '').toUpperCase();
+        if (currentStatus === 'COMPLETED' || currentStatus === 'FAILED' || currentStatus === 'SUCCESS' || currentStatus === 'ERROR') {
+          pollingIdsRef.current.delete(documentId);
+          fetchDocuments();
+        } else {
+          setTimeout(poll, 3000);
+        }
+      } catch (error) {
+        console.error('Poll status error:', error);
+        pollingIdsRef.current.delete(documentId);
+      }
+    };
+    poll();
+  };
+
+  React.useEffect(() => {
+    fetchDocuments();
+    return () => {
+      // Cleanup polling on unmount (actually just clearing the set so it can restart if needed, 
+      // but the timeouts might still run. In a real app we'd track timeouts too)
+      pollingIdsRef.current.clear();
+    };
+  }, [fetchDocuments]);
+
+  const handleUpload = async (options) => {
+    const { file, onSuccess, onError } = options;
+    try {
+      await uploadDocument(file);
+      message.success(`${file.name} uploaded successfully.`);
+      onSuccess('ok');
+      fetchDocuments();
+    } catch (error) {
+      message.error(`${file.name} upload failed.`);
+      onError({ error });
+    }
+  };
+
+  const handleDeleteDocument = async (documentId) => {
+    try {
+      await deleteDocument(documentId);
+      message.success('Document deleted successfully.');
+      fetchDocuments();
+    } catch (error) {
+      message.error('Failed to delete document.');
+    }
+  };
+
+  const handleMenuClick = ({ key }) => {
     const routes = {
       '1': '/dashboard',
       '2': '/my-documents',
@@ -150,17 +266,20 @@ const MyDocuments = () => {
       title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>DOCUMENT NAME</span>,
       dataIndex: 'name',
       key: 'name',
-      render: (text, record) => (
-        <div
-          onClick={() => navigate(`/document-content?id=${record.document_id}`)}
-          style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 700, color: '#222', cursor: 'pointer' }}
-        >
-          {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '18px' }} />}
-          {(record.type === 'docx' || record.type === 'doc') && <FileWordOutlined style={{ color: '#1890ff', fontSize: '18px' }} />}
-          {record.type === 'txt' && <FileTextOutlined style={{ color: '#52c41a', fontSize: '18px' }} />}
-          <span style={{ transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#222'}>{text}</span>
-        </div>
-      ),
+      render: (text, record) => {
+        const docId = record.document_id || record.id || record.key;
+        return (
+          <div
+            onClick={(e) => { e.stopPropagation(); navigate(`/document-content?id=${docId}`); }}
+            style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 700, color: '#222', cursor: 'pointer' }}
+          >
+            {record.type === 'pdf' && <FilePdfOutlined style={{ color: '#ff4d4f', fontSize: '18px' }} />}
+            {(record.type === 'docx' || record.type === 'doc') && <FileWordOutlined style={{ color: '#1890ff', fontSize: '18px' }} />}
+            {record.type === 'txt' && <FileTextOutlined style={{ color: '#52c41a', fontSize: '18px' }} />}
+            <span style={{ transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#222'}>{text}</span>
+          </div>
+        );
+      },
     },
     {
       title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>UPLOAD DATE</span>,

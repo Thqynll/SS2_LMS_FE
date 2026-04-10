@@ -107,27 +107,28 @@ const QuizPage = () => {
     { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
-          const handleMenuClick = ({ key }) => {
-    const routes = {
-      '1': '/dashboard',
-      '2': '/my-documents',
-      '3': '/quiz',
-      '4': '/essay',
-      '5': '/mindmap'
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        navigate('/login');
     };
-    if (routes[key]) navigate(routes[key]);
-  };
 
-  
-    { key: '1', icon: <AppstoreOutlined />, label: 'Dashboard' },
-    { key: '2', icon: <FileTextOutlined />, label: 'My Document' },
-    { key: '3', icon: <QuestionCircleOutlined />, label: 'Quiz' },
-    { key: '4', icon: <EditOutlined />, label: 'Essay' },
-    { key: '5', icon: <NodeIndexOutlined />, label: 'Mindmaps' },
-    { key: '6', icon: <BuildOutlined />, label: 'Study Plan' },
-    { type: 'divider', style: { margin: '16px 0' } },
-    { key: '7', icon: <SettingOutlined />, label: 'Settings' }
-  ];
+    const userMenuItems = [
+        { key: 'profile', icon: <UserOutlined />, label: 'Profile' },
+        { key: 'settings', icon: <SettingOutlined />, label: 'Settings' },
+        { type: 'divider' },
+        { key: 'logout', icon: <LogoutOutlined style={{ color: '#ff4d4f' }} />, label: <span style={{ color: '#ff4d4f', fontWeight: 600 }}>Log Out</span>, onClick: handleLogout },
+    ];
+
+    const handleMenuClick = ({ key }) => {
+        const routes = {
+            '1': '/dashboard',
+            '2': '/my-documents',
+            '3': '/quiz',
+            '4': '/essay',
+            '5': '/mindmap'
+        };
+        if (routes[key]) navigate(routes[key]);
+    };
 
     // ============================================
     // FETCH LIST
@@ -142,12 +143,12 @@ const QuizPage = () => {
 
             // Fetch both documents and quizzes to ensure we show documents that have no quizzes yet
             const [docsData, quizzesData] = await Promise.all([
-                getDocumentList(params),
-                getQuizzes(params)
+                getDocumentList(params).catch(() => ({ documents: [] })),
+                getQuizzes(params).catch(() => ({ documents: [] }))
             ]);
             
-            const documents = docsData.documents || [];
-            let quizzesArray = Array.isArray(quizzesData) ? quizzesData : quizzesData.documents || quizzesData.items || [];
+            const documents = docsData?.documents || (Array.isArray(docsData) ? docsData : []);
+            let quizzesArray = Array.isArray(quizzesData) ? quizzesData : (quizzesData?.quizzes || quizzesData?.documents || quizzesData?.items || []);
             
             const groupedQuizzes = {};
             quizzesArray.forEach(q => {
