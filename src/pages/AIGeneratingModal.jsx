@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Modal, Progress } from 'antd';
+import {
+  Modal,
+  Progress } from 'antd';
 import {
   CheckCircleFilled,
   ClockCircleOutlined,
-  LoadingOutlined,
+  LoadingOutlined
 } from '@ant-design/icons';
 
 const AIGeneratingModal = ({ open = true, onCancel }) => {

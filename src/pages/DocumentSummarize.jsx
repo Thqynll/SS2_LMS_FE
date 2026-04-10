@@ -1,8 +1,25 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Layout, Menu, Input, Button, Avatar, Badge, Tabs, message, Dropdown } from 'antd';
+import {
+  useNavigate,
+  useSearchParams } from 'react-router-dom';
+import { Layout,
+  Menu,
+  Input,
+  Button,
+  Avatar,
+  Badge,
+  Tabs,
+  message,
+  Dropdown } from 'antd';
 import AIGeneratingModal from './AIGeneratingModal';
-import { generateQuiz } from '../api/axiosClient';
+  Dropdown } from 'antd';
+import AIGeneratingModal from './AIGeneratingModal';
+import { generateQuiz,
+  getDocumentSummary,
+  getDocumentList } from '../api/axiosClient';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import rehypeRaw from 'rehype-raw';
 import {
   AppstoreOutlined,
   FileTextOutlined,
@@ -18,18 +35,53 @@ import {
   SyncOutlined,
   UserOutlined,
   LogoutOutlined,
-} from '@ant-design/icons';
-
-const { Sider, Content } = Layout;
-
+  BuildOutlined
 const DocumentSummarize = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const documentId = parseInt(searchParams.get('id'), 10) || 1;
   const [isGenerating, setIsGenerating] = useState(false);
+  const [summary, setSummary] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const [docInfo, setDocInfo] = useState(null);
+
+  React.useEffect(() => {
+    const fetchSummary = async () => {
+      setLoading(true);
+      try {
+        const listRes = await getDocumentList({ page: 1, page_size: 50 });
+        const found = listRes?.documents?.find(d => d.document_id === documentId);
+        if (found) setDocInfo(found);
+
+        const resData = await getDocumentSummary(documentId);
+        let summaryText = "";
+        if (typeof resData === 'string') {
+          // If the backend returned a serialized JSON string containing the 'data' field, try to parse it
+          try {
+            const parsed = JSON.parse(resData);
+            summaryText = parsed.data || parsed.summary || parsed.content || resData;
+          } catch (e) {
+            summaryText = resData;
+          }
+        } else if (resData && typeof resData === 'object') {
+          summaryText = resData.data || resData.summary || resData.content || JSON.stringify(resData);
+        }
+        setSummary(summaryText);
+      } catch (err) {
+        console.error("Failed to load summary", err);
+        setSummary("No summary available or failed to generate.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchSummary();
+  }, [documentId]);
 
   const handleGenerateQuiz = async () => {
     setIsGenerating(true);
     try {
-      await generateQuiz(1, 5, 'MEDIUM');
+      await generateQuiz(documentId, 5, 'MEDIUM');
       message.success('Quiz generated successfully!');
       navigate('/generated-content');
     } catch (error) {
@@ -60,28 +112,18 @@ const DocumentSummarize = () => {
   };
 
   const handleTabChange = (key) => {
-    navigate(tabRoutes[key]);
+    navigate(`${tabRoutes[key]}?id=${documentId}`);
   };
 
-  const menuRoutes = {
-    '1': '/dashboard',
-    '2': '/my-documents',
-    '3': '/quiz',
-  };
-
-  const handleMenuClick = ({ key }) => {
-    if (menuRoutes[key]) navigate(menuRoutes[key]);
-  };
-
-  const menuItems = [
+    const menuItems = [
     { key: '1', icon: <AppstoreOutlined />, label: 'Dashboard' },
     { key: '2', icon: <FileTextOutlined />, label: 'My Document' },
     { key: '3', icon: <QuestionCircleOutlined />, label: 'Quiz' },
     { key: '4', icon: <EditOutlined />, label: 'Essay' },
     { key: '5', icon: <NodeIndexOutlined />, label: 'Mindmaps' },
-    { key: '6', icon: <CalendarOutlined />, label: 'Study Plan' },
+    { key: '6', icon: <BuildOutlined />, label: 'Study Plan' },
     { type: 'divider', style: { margin: '16px 0' } },
-    { key: '7', icon: <SettingOutlined />, label: 'Settings' },
+    { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
   const tabItems = [
@@ -89,25 +131,6 @@ const DocumentSummarize = () => {
     { key: 'generated', label: <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>✨ Generated Content <span style={{ backgroundColor: '#1890ff', color: '#fff', borderRadius: '50%', width: 20, height: 20, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700 }}>2</span></span> },
     { key: 'history', label: <span><CalendarOutlined style={{ marginRight: 6 }} />History</span> },
     { key: 'summarize', label: <span><FileTextOutlined style={{ marginRight: 6 }} />Summarize</span> },
-  ];
-
-  const coreConcepts = [
-    {
-      title: 'Multi-Layer Perceptrons',
-      description: 'Basic structure consisting of input, hidden, and output layers.',
-    },
-    {
-      title: 'Backpropagation',
-      description: 'The iterative process of adjusting weights to minimize error.',
-    },
-    {
-      title: 'Activation Functions',
-      description: 'Non-linear functions like ReLU and Sigmoid that determine neuron firing.',
-    },
-    {
-      title: 'Loss Functions',
-      description: 'Metrics used to quantify how well the network is performing.',
-    },
   ];
 
   return (
@@ -145,10 +168,10 @@ const DocumentSummarize = () => {
         }}>
           <div>
             <div style={{ fontSize: '12px', color: '#999', marginBottom: 2 }}>
-              <span onClick={() => navigate('/my-documents')} style={{ cursor: 'pointer', transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#999'}>Documents</span> &gt; Intro to Deep Learning.pdf
+              <span onClick={() => navigate('/my-documents')} style={{ cursor: 'pointer', transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#999'}>Documents</span> &gt; {docInfo?.file_name || 'Document'}
             </div>
             <div style={{ fontWeight: 700, fontSize: '16px', color: '#111' }}>
-              Neural Networks Deep Dive
+              {docInfo ? docInfo.file_name.replace(/\.[^/.]+$/, "") : "Document Name"}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
@@ -177,14 +200,14 @@ const DocumentSummarize = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                   <div style={{ padding: '4px 10px', backgroundColor: '#e6f4ff', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <FilePdfOutlined style={{ color: '#1890ff', fontSize: 14 }} />
-                    <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>PDF DOCUMENT</span>
+                    <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>{docInfo?.file_type?.toUpperCase() || 'DOCUMENT'}</span>
                   </div>
                   <span style={{ color: '#888', fontSize: '13px', fontWeight: 500 }}>
-                    Uploaded: Oct 24, 2023 • 2.4 MB
+                    Uploaded: {docInfo?.upload_date ? new Date(docInfo.upload_date).toLocaleDateString() : '—'} • {docInfo ? (docInfo.size >= 1024 ? (docInfo.size / 1024).toFixed(1) + ' MB' : docInfo.size.toFixed(0) + ' KB') : '—'}
                   </span>
                 </div>
                 <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#111', margin: 0, lineHeight: 1.3 }}>
-                  Introduction to Neural Networks.pdf
+                  {docInfo?.file_name || 'Document Content'}
                 </h1>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
@@ -224,93 +247,18 @@ const DocumentSummarize = () => {
               border: '1px solid #f0f0f0',
               padding: '32px 28px'
             }}>
-              {/* Key Takeaway */}
-              <div style={{
-                borderLeft: '4px solid #1890ff',
-                backgroundColor: '#fafbfc',
-                padding: '20px 24px',
-                borderRadius: '0 8px 8px 0',
-                marginBottom: 32
-              }}>
-                <div style={{
-                  color: '#fa8c16',
-                  fontWeight: 800,
-                  fontSize: 11,
-                  letterSpacing: 1.5,
-                  marginBottom: 8,
-                  textTransform: 'uppercase'
-                }}>
-                  KEY TAKEAWAY
-                </div>
-                <p style={{
-                  margin: 0,
-                  fontSize: 15,
-                  fontWeight: 600,
-                  color: '#333',
-                  lineHeight: 1.7,
-                  fontStyle: 'italic'
-                }}>
-                  "Neural networks serve as the fundamental architecture for modern deep learning, modeling
-                  complex data patterns through interconnected layers of artificial neurons."
-                </p>
-              </div>
-
-              {/* Core Concepts */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                <span style={{ fontSize: 16 }}>📋</span>
-                <h3 style={{ margin: 0, fontWeight: 800, fontSize: 16, color: '#111' }}>Core Concepts</h3>
-              </div>
-
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 16,
-                marginBottom: 32
-              }}>
-                {coreConcepts.map((concept, index) => (
-                  <div
-                    key={index}
-                    style={{
-                      padding: '20px',
-                      borderRadius: 10,
-                      border: '1px solid #f0f0f0',
-                      backgroundColor: '#fafbfc',
-                    }}
+              {loading ? (
+                <div style={{ textAlign: 'center', padding: '40px' }}>Loading summary...</div>
+              ) : (
+                <div className="markdown-body" style={{ color: '#444', fontSize: '15px', lineHeight: 1.8 }}>
+                  <ReactMarkdown 
+                    remarkPlugins={[remarkGfm]} 
+                    rehypePlugins={[rehypeRaw]}
                   >
-                    <div style={{
-                      color: '#1890ff',
-                      fontWeight: 700,
-                      fontSize: 14,
-                      marginBottom: 8
-                    }}>
-                      {concept.title}
-                    </div>
-                    <p style={{
-                      margin: 0,
-                      color: '#666',
-                      fontSize: 13,
-                      lineHeight: 1.6
-                    }}>
-                      {concept.description}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Brief Summary */}
-              <h3 style={{ fontWeight: 800, fontSize: 16, color: '#111', marginBottom: 12 }}>Brief Summary</h3>
-              <p style={{
-                color: '#555',
-                fontSize: 14,
-                lineHeight: 1.8,
-                marginBottom: 32
-              }}>
-                This document provides a comprehensive technical overview of artificial neural networks.
-                It starts by defining the biological inspiration and moves into the mathematical foundations
-                of weighting, thresholds, and layered architectures. It further examines how modern deep
-                learning overcomes historical limitations through optimized activation functions and efficient
-                training algorithms.
-              </p>
+                    {summary}
+                  </ReactMarkdown>
+                </div>
+              )}
 
               {/* Footer */}
               <div style={{

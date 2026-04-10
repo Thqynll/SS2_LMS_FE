@@ -1,6 +1,20 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Layout, Menu, Input, Button, Table, Badge, Avatar, message, Dropdown, Select, Modal, Progress, Popconfirm } from 'antd';
+import {
+  useNavigate } from 'react-router-dom';
+import { Layout,
+  Menu,
+  Input,
+  Button,
+  Table,
+  Badge,
+  Avatar,
+  message,
+  Dropdown,
+  Select,
+  Modal,
+  Progress,
+  Popconfirm,
+  Upload } from 'antd';
 import {
   AppstoreOutlined,
   FileTextOutlined,
@@ -23,6 +37,7 @@ import {
   DeleteOutlined,
   SyncOutlined,
   LoadingOutlined,
+  BuildOutlined
 } from '@ant-design/icons';
 
 import { getDocumentList, getDocumentStatus, deleteDocument, uploadDocument } from '../api/axiosClient';
@@ -31,204 +46,103 @@ const { Sider, Content } = Layout;
 
 const MyDocuments = () => {
   const navigate = useNavigate();
-  
+
   const menuItems = [
     { key: '1', icon: <AppstoreOutlined />, label: 'Dashboard' },
     { key: '2', icon: <FileTextOutlined />, label: 'My Document' },
     { key: '3', icon: <QuestionCircleOutlined />, label: 'Quiz' },
     { key: '4', icon: <EditOutlined />, label: 'Essay' },
     { key: '5', icon: <NodeIndexOutlined />, label: 'Mindmaps' },
-    { key: '6', icon: <CalendarOutlined />, label: 'Study Plan' },
+    { key: '6', icon: <BuildOutlined />, label: 'Study Plan' },
     { type: 'divider', style: { margin: '16px 0' } },
-    { key: '7', icon: <SettingOutlined />, label: 'Settings' },
+    { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
-  const menuRoutes = {
-    '1': '/dashboard',
-    '2': '/my-documents',
-    '3': '/quiz',
-  };
-
-  const handleMenuClick = ({ key }) => {
-    if (menuRoutes[key]) navigate(menuRoutes[key]);
-  };
-
-  const [data, setData] = React.useState([]);
-  const [totalCount, setTotalCount] = React.useState(0);
-  const [currentPage, setCurrentPage] = React.useState(1);
-  const pageSize = 7;
-  
-  const [searchTerm, setSearchTerm] = React.useState('');
-  const [typeFilter, setTypeFilter] = React.useState('All Document');
-  const [statusFilter, setStatusFilter] = React.useState('All Status');
-  
-  // Track processing statuses: { document_id: { status, progress } }
-  const [processingStatuses, setProcessingStatuses] = React.useState({});
-
-  const fetchDocuments = React.useCallback(async () => {
-    try {
-      const params = { page: currentPage, page_size: pageSize };
-      if (searchTerm) params.search = searchTerm;
-      if (typeFilter !== 'All Document') params.file_type = typeFilter;
-      if (statusFilter !== 'All Status') params.status = statusFilter;
-
-      const response = await getDocumentList(params);
-      if (response && response.documents) {
-          const formattedData = response.documents.map((doc) => ({
-              key: doc.document_id.toString(),
-              document_id: doc.document_id,
-              name: doc.file_name,
-              type: doc.file_type.toLowerCase(),
-              date: new Date(doc.upload_date).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric'
-              }),
-              size: doc.size >= 1024
-                ? (doc.size / 1024).toFixed(1) + ' MB'
-                : doc.size.toFixed(0) + ' KB',
-              lastOpened: doc.last_opened ? new Date(doc.last_opened).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric'
-              }) : '—',
-              status: doc.status || 'PENDING'
-          }));
-          
-          setData(formattedData);
-          setTotalCount(response.total_count || formattedData.length);
-      }
-    } catch (error) {
-       console.error('Error fetching document list:', error);
-       message.error('Failed to fetch documents.');
-    }
-  }, [currentPage, searchTerm, typeFilter, statusFilter]);
-
-  // Debounced fetch on filter changes
-  React.useEffect(() => {
-    const timeoutId = setTimeout(() => {
-        fetchDocuments();
-    }, 300);
-    return () => clearTimeout(timeoutId);
-  }, [fetchDocuments]);
-
-  // Poll processing status every 3 seconds for PROCESSING documents
-  React.useEffect(() => {
-    const processingDocs = data.filter(d => d.status.toUpperCase() === 'PROCESSING');
-    if (processingDocs.length === 0) return;
-
-    const pollStatus = async () => {
-      for (const doc of processingDocs) {
-        try {
-          const statusData = await getDocumentStatus(doc.document_id);
-          setProcessingStatuses(prev => ({
-            ...prev,
-            [doc.document_id]: statusData
-          }));
-          // If status changed from PROCESSING -> COMPLETED/FAILED, refresh the list
-          if (statusData.status && statusData.status.toUpperCase() !== 'PROCESSING') {
-            fetchDocuments();
-          }
-        } catch (err) {
-          console.error(`Error polling status for doc ${doc.document_id}:`, err);
-        }
-      }
+      const handleMenuClick = ({ key }) => {
+    const routes = {
+      '1': '/dashboard',
+      '2': '/my-documents',
+      '3': '/quiz',
+      '4': '/essay',
+      '5': '/mindmap'
     };
-
-    pollStatus(); // initial poll
-    const intervalId = setInterval(pollStatus, 3000);
-    return () => clearInterval(intervalId);
-  }, [data, fetchDocuments]);
-
-  const handleDeleteDocument = async (documentId) => {
-    try {
-      await deleteDocument(documentId);
-      message.success('Document deleted successfully.');
-      fetchDocuments();
-    } catch (error) {
-      console.error('Delete error:', error);
-      message.error('Failed to delete document.');
-    }
+    if (routes[key]) navigate(routes[key]);
   };
 
-  const handleUpload = async (options) => {
-    const { file, onSuccess, onError } = options;
-    try {
-      await uploadDocument(file);
-      message.success(`${file.name} uploaded successfully.`);
-      onSuccess('ok');
-      fetchDocuments();
-    } catch (error) {
-      console.error('Upload error:', error);
-      message.error(`${file.name} upload failed.`);
-      onError({ error });
-    }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    navigate('/login');
-  };
-
-  const userMenuItems = [
-    { key: 'profile', icon: <UserOutlined />, label: 'Profile' },
-    { key: 'settings', icon: <SettingOutlined />, label: 'Settings' },
-    { type: 'divider' },
-    { key: 'logout', icon: <LogoutOutlined style={{ color: '#ff4d4f' }} />, label: <span style={{ color: '#ff4d4f', fontWeight: 600 }}>Log Out</span>, onClick: handleLogout },
-  ];
 
   const renderStatus = (status, record) => {
-      const upperStatus = status.toUpperCase();
-      let color = '#555';
-      let bgColor = '#f5f5f5';
-      let icon = null;
+    const upperStatus = status.toUpperCase();
+    let color = '#555';
+    let bgColor = '#f5f5f5';
+    let icon = null;
 
-      if (upperStatus === 'COMPLETED') {
-          color = '#52c41a';
-          bgColor = '#f6ffed';
-      } else if (upperStatus === 'FAILED') {
-          color = '#f5222d';
-          bgColor = '#fff1f0';
-      } else if (upperStatus === 'PROCESSING') {
-          color = '#1890ff';
-          bgColor = '#e6f7ff';
-          icon = <LoadingOutlined style={{ marginRight: 4, fontSize: 11 }} />;
-      } else if (upperStatus === 'PENDING') {
-          color = '#595959';
-          bgColor = '#f5f5f5';
-      }
+    if (upperStatus === 'COMPLETED') {
+      color = '#52c41a';
+      bgColor = '#f6ffed';
+    } else if (upperStatus === 'FAILED') {
+      color = '#f5222d';
+      bgColor = '#fff1f0';
+    } else if (upperStatus === 'PROCESSING') {
+      color = '#1890ff';
+      bgColor = '#e6f7ff';
+      icon = <LoadingOutlined style={{ marginRight: 4, fontSize: 11 }} />;
+    } else if (upperStatus === 'PENDING') {
+      color = '#595959';
+      bgColor = '#f5f5f5';
+    }
 
-      // Show progress for processing docs
-      const procStatus = processingStatuses[record?.document_id];
-      const showProgress = upperStatus === 'PROCESSING' && procStatus && typeof procStatus.progress === 'number';
+    // Show progress for processing docs
+    const procStatus = processingStatuses[record?.document_id];
+    const showProgress = upperStatus === 'PROCESSING' && procStatus && typeof procStatus.progress === 'number';
 
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span style={{ 
-              backgroundColor: bgColor, 
-              color: color, 
-              padding: '4px 12px', 
-              borderRadius: '20px', 
-              fontWeight: 700, 
-              fontSize: '12px',
-              textTransform: 'uppercase',
-              display: 'inline-flex',
-              alignItems: 'center',
-              width: 'fit-content',
-          }}>
-              {icon}{status}
-          </span>
-          {showProgress && (
-            <Progress 
-              percent={Math.round(procStatus.progress)} 
-              size="small" 
-              strokeColor="#1890ff" 
-              style={{ width: 100, marginTop: 2 }}
-              format={p => <span style={{ fontSize: 10 }}>{p}%</span>}
-            />
-          )}
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <span style={{
+          backgroundColor: bgColor,
+          color: color,
+          padding: '4px 12px',
+          borderRadius: '20px',
+          fontWeight: 700,
+          fontSize: '12px',
+          textTransform: 'uppercase',
+          display: 'inline-flex',
+          alignItems: 'center',
+          width: 'fit-content',
+        }}>
+          {icon}{status}
+        </span>
+        {showProgress && (
+          <Progress
+            percent={Math.round(procStatus.progress)}
+            size="small"
+            strokeColor="#1890ff"
+            style={{ width: 100, marginTop: 2 }}
+            format={p => <span style={{ fontSize: 10 }}>{p}%</span>}
+          />
+        )}
+      </div>
+    );
+  };
+
+  const showDocumentLink = (record) => {
+    Modal.info({
+      icon: null,
+      title: 'Document Link',
+      content: (
+        <div style={{ marginTop: 10 }}>
+          <p>Here is the direct link to the document:</p>
+          <a
+            href={`http://139.59.99.212:8000/documents/${record.document_id}/view`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ wordBreak: 'break-all', color: '#1890ff', fontSize: '14px', fontWeight: 500 }}
+          >
+            http://139.59.99.212:8000/documents/{record.document_id}/view
+          </a>
         </div>
-      );
+      ),
+      okText: 'Close',
+    });
   };
 
   const columns = [
@@ -237,7 +151,7 @@ const MyDocuments = () => {
       dataIndex: 'name',
       key: 'name',
       render: (text, record) => (
-        <div 
+        <div
           onClick={() => navigate(`/document-content?id=${record.document_id}`)}
           style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 700, color: '#222', cursor: 'pointer' }}
         >
@@ -261,41 +175,41 @@ const MyDocuments = () => {
       render: text => <span style={{ color: '#666', fontWeight: 500, fontSize: '13px' }}>{text}</span>,
     },
     {
-        title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>LAST OPENED</span>,
-        dataIndex: 'lastOpened',
-        key: 'lastOpened',
-        render: text => <span style={{ color: '#666', fontWeight: 500, fontSize: '13px' }}>{text}</span>,
+      title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>LAST OPENED</span>,
+      dataIndex: 'lastOpened',
+      key: 'lastOpened',
+      render: text => <span style={{ color: '#666', fontWeight: 500, fontSize: '13px' }}>{text}</span>,
     },
     {
-        title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>STATUS</span>,
-        dataIndex: 'status',
-        key: 'status',
-        render: (status, record) => renderStatus(status, record),
+      title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px' }}>STATUS</span>,
+      dataIndex: 'status',
+      key: 'status',
+      render: (status, record) => renderStatus(status, record),
     },
     {
       title: <span style={{ fontSize: '11px', fontWeight: 800, color: '#888', letterSpacing: '0.5px', paddingLeft: '8px' }}>ACTIONS</span>,
       key: 'action',
       render: (_, record) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <EyeOutlined 
-                onClick={() => navigate(`/document-content?id=${record.document_id}`)} 
-                style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
+          <EyeOutlined
+            onClick={() => showDocumentLink(record)}
+            style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }}
+          />
+          <EditOutlined
+            style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }}
+          />
+          <Popconfirm
+            title="Delete this document?"
+            description="This will permanently delete the document and all its AI data."
+            onConfirm={() => handleDeleteDocument(record.document_id)}
+            okText="Delete"
+            cancelText="Cancel"
+            okButtonProps={{ danger: true }}
+          >
+            <DeleteOutlined
+              style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }}
             />
-            <EditOutlined 
-                style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
-            />
-            <Popconfirm
-              title="Delete this document?"
-              description="This will permanently delete the document and all its AI data."
-              onConfirm={() => handleDeleteDocument(record.document_id)}
-              okText="Delete"
-              cancelText="Cancel"
-              okButtonProps={{ danger: true }}
-            >
-              <DeleteOutlined 
-                  style={{ cursor: 'pointer', color: '#555', fontSize: '16px' }} 
-              />
-            </Popconfirm>
+          </Popconfirm>
         </div>
       ),
     },
@@ -326,22 +240,22 @@ const MyDocuments = () => {
       {/* Main Layout */}
       <Layout style={{ backgroundColor: '#fafbfc' }}>
         {/* Header content inline */}
-        <div style={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center', 
-          padding: '16px 40px', 
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '16px 40px',
           backgroundColor: '#fff',
-          borderBottom: '1px solid #f0f0f0' 
+          borderBottom: '1px solid #f0f0f0'
         }}>
           <div style={{ color: '#888', fontSize: '14px', fontWeight: 500 }}>
             My Documents <span style={{ margin: '0 8px' }}>&rsaquo;</span> <span style={{ color: '#555' }}>All Documents</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-            <Input 
-              prefix={<SearchOutlined style={{ color: '#bfbfbf', fontSize: '16px' }} />} 
-              placeholder="Search in document..." 
-              style={{ width: '300px', borderRadius: '8px', backgroundColor: '#f5f5f5', border: 'none', padding: '8px 16px' }} 
+            <Input
+              prefix={<SearchOutlined style={{ color: '#bfbfbf', fontSize: '16px' }} />}
+              placeholder="Search in document..."
+              style={{ width: '300px', borderRadius: '8px', backgroundColor: '#f5f5f5', border: 'none', padding: '8px 16px' }}
             />
             <Badge dot color="#1890ff" offset={[-2, 2]}>
               <BellOutlined style={{ fontSize: '20px', color: '#555', cursor: 'pointer' }} />
@@ -357,71 +271,73 @@ const MyDocuments = () => {
         {/* Content */}
         <Content style={{ padding: '40px' }}>
           <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-            
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '24px' }}>
               <div>
                 <h1 style={{ margin: 0, fontSize: '32px', fontWeight: 800, color: '#111', marginBottom: '8px' }}>
-                   All Documents
+                  All Documents
                 </h1>
                 <div style={{ color: '#666', fontSize: '15px' }}>
                   Manage and access your complete library of academic materials. Showing <span style={{ color: '#1890ff', fontWeight: 600 }}>{totalCount} documents</span>.
                 </div>
               </div>
-              <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: '8px', fontWeight: 600, height: '40px', padding: '0 20px', fontSize: '14px' }}>
-                Upload Files
-              </Button>
+              <Upload customRequest={handleUpload} showUploadList={false}>
+                <Button type="primary" icon={<PlusOutlined />} style={{ borderRadius: '8px', fontWeight: 600, height: '40px', padding: '0 20px', fontSize: '14px' }}>
+                  Upload Files
+                </Button>
+              </Upload>
             </div>
 
             {/* Filter toolbar */}
-            <div style={{ 
-              display: 'flex', 
-              justifyContent: 'space-between', 
-              alignItems: 'center', 
-              backgroundColor: '#fff', 
-              padding: '16px 20px', 
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              backgroundColor: '#fff',
+              padding: '16px 20px',
               borderRadius: '12px',
               border: '1px solid #f0f0f0',
               marginBottom: '24px'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-                <Input 
+                <Input
                   prefix={<FilterOutlined style={{ color: '#bfbfbf' }} />}
                   placeholder="Filter by name..."
                   style={{ width: '240px', borderRadius: '6px', border: 'none', backgroundColor: '#f5f5f5', padding: '6px 12px' }}
                   value={searchTerm}
                   onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                 />
-                
+
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '11px', fontWeight: 800, color: '#555', letterSpacing: '0.5px' }}>DOCUMENT TYPE</span>
                   <Select
-                     value={typeFilter}
-                     onChange={(v) => { setTypeFilter(v); setCurrentPage(1); }}
-                     bordered={false}
-                     options={[
-                         { value: 'All Document', label: <span style={{fontWeight: 600}}>All Document</span> },
-                         { value: 'pdf', label: <span style={{fontWeight: 600}}>PDF</span> },
-                         { value: 'docx', label: <span style={{fontWeight: 600}}>DOCX</span> },
-                         { value: 'txt', label: <span style={{fontWeight: 600}}>TXT</span> },
-                     ]}
-                     style={{ minWidth: 120, marginLeft: '-8px' }}
+                    value={typeFilter}
+                    onChange={(v) => { setTypeFilter(v); setCurrentPage(1); }}
+                    bordered={false}
+                    options={[
+                      { value: 'All Document', label: <span style={{ fontWeight: 600 }}>All Document</span> },
+                      { value: 'pdf', label: <span style={{ fontWeight: 600 }}>PDF</span> },
+                      { value: 'docx', label: <span style={{ fontWeight: 600 }}>DOCX</span> },
+                      { value: 'txt', label: <span style={{ fontWeight: 600 }}>TXT</span> },
+                    ]}
+                    style={{ minWidth: 120, marginLeft: '-8px' }}
                   />
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ fontSize: '11px', fontWeight: 800, color: '#555', letterSpacing: '0.5px' }}>STATUS</span>
                   <Select
-                     value={statusFilter}
-                     onChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}
-                     bordered={false}
-                     options={[
-                         { value: 'All Status', label: <span style={{fontWeight: 600}}>All Status</span> },
-                         { value: 'COMPLETED', label: <span style={{fontWeight: 600}}>Completed</span> },
-                         { value: 'PROCESSING', label: <span style={{fontWeight: 600}}>Processing</span> },
-                         { value: 'PENDING', label: <span style={{fontWeight: 600}}>Pending</span> },
-                         { value: 'FAILED', label: <span style={{fontWeight: 600}}>Failed</span> },
-                     ]}
-                     style={{ minWidth: 120, marginLeft: '-8px' }}
+                    value={statusFilter}
+                    onChange={(v) => { setStatusFilter(v); setCurrentPage(1); }}
+                    bordered={false}
+                    options={[
+                      { value: 'All Status', label: <span style={{ fontWeight: 600 }}>All Status</span> },
+                      { value: 'COMPLETED', label: <span style={{ fontWeight: 600 }}>Completed</span> },
+                      { value: 'PROCESSING', label: <span style={{ fontWeight: 600 }}>Processing</span> },
+                      { value: 'PENDING', label: <span style={{ fontWeight: 600 }}>Pending</span> },
+                      { value: 'FAILED', label: <span style={{ fontWeight: 600 }}>Failed</span> },
+                    ]}
+                    style={{ minWidth: 120, marginLeft: '-8px' }}
                   />
                 </div>
               </div>
@@ -433,10 +349,10 @@ const MyDocuments = () => {
 
             {/* Table */}
             <div style={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #f0f0f0', overflow: 'hidden' }}>
-              <Table 
-                columns={columns} 
-                dataSource={data} 
-                pagination={{ 
+              <Table
+                columns={columns}
+                dataSource={data}
+                pagination={{
                   position: ['bottomRight'],
                   showTotal: (total, range) => <span style={{ color: '#888', fontWeight: 500 }}>Showing {range[1]} of {total} documents</span>,
                   pageSize: pageSize,
@@ -445,7 +361,7 @@ const MyDocuments = () => {
                   size: 'middle',
                   style: { padding: '16px 24px', margin: 0, borderTop: '1px solid #f0f0f0', backgroundColor: '#fafbfc' },
                   total: totalCount
-                }} 
+                }}
               />
             </div>
 

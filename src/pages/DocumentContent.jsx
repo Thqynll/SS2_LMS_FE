@@ -1,52 +1,186 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Layout, Menu, Input, Button, Avatar, Badge, Tabs, message, Dropdown } from 'antd';
-import AIGeneratingModal from './AIGeneratingModal';
-import { generateQuiz } from '../api/axiosClient';
+import React, { useState, useEffect, useRef } from 'react';
 import {
+  useNavigate,
+  useSearchParams } from 'react-router-dom';
+import { Layout,
+  Menu,
+  Input,
+  Button,
+  Avatar,
+  Badge,
+  Tabs,
+  message,
+  Dropdown,
+  Spin,
+  Modal,
+  Result } from 'antd';
+import AIGeneratingModal from './AIGeneratingModal';
+import { generateQuiz,
+  getDocumentList,
+  getQuizzes } from '../api/axiosClient';
+import {
+  CheckCircleFilled,
   AppstoreOutlined,
   FileTextOutlined,
   QuestionCircleOutlined,
   EditOutlined,
   NodeIndexOutlined,
+  BuildOutlined,
   CalendarOutlined,
   SettingOutlined,
   SearchOutlined,
   BellOutlined,
   BookOutlined,
-  LeftOutlined,
-  RightOutlined,
   ZoomInOutlined,
   ZoomOutOutlined,
   PrinterOutlined,
   DownloadOutlined,
-  FilePdfOutlined,
   UserOutlined,
-  LogoutOutlined,
-} from '@ant-design/icons';
-
-const { Sider, Content } = Layout;
+  LogoutOutlined
 
 const DocumentContent = () => {
   const navigate = useNavigate();
-  const [currentPage, setCurrentPage] = useState(1);
-  const totalPages = 12;
+  const [searchParams] = useSearchParams();
+  const documentId = parseInt(searchParams.get('id'), 10) || 1;
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generateStatus, setGenerateStatus] = useState('idle'); // idle | loading | polling | success | error
+  const [generatedQuizId, setGeneratedQuizId] = useState(null);
+  const pollingRef = React.useRef(null);
+  const docInfo_state = useState(null);
+  const [docInfo, setDocInfo] = docInfo_state;
+  const [loading, setLoading] = useState(true);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
+  const [pdfLoading, setPdfLoading] = useState(true);
+  const [pdfError, setPdfError] = useState(false);
+  const blobUrlRef = useRef(null);
+
+  // Fetch document info
+  useEffect(() => {
+    const fetchInfo = async () => {
+      setLoading(true);
+      try {
+        const listRes = await getDocumentList({ page: 1, page_size: 50 });
+        const found = listRes?.documents?.find(d => d.document_id === documentId);
+        if (found) setDocInfo(found);
+      } catch (error) {
+        console.error('Error loading document info:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchInfo();
+  }, [documentId]);
+
+  // Fetch PDF as blob with Authorization header
+  useEffect(() => {
+    let cancelled = false;
+    const loadPdf = async () => {
+      setPdfLoading(true);
+      setPdfError(false);
+      // Revoke previous blob URL to avoid memory leak
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+      try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`/api/documents/${documentId}/view`, {
+          headers: {
+            Authorization: token ? `Bearer ${token}` : '',
+            'ngrok-skip-browser-warning': 'true',
+          },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        blobUrlRef.current = url;
+        setPdfBlobUrl(url);
+      } catch (err) {
+        if (!cancelled) {
+          console.error('Failed to load PDF:', err);
+          setPdfError(true);
+        }
+      } finally {
+        if (!cancelled) setPdfLoading(false);
+      }
+    };
+    loadPdf();
+    return () => {
+      cancelled = true;
+      // Cleanup blob URL on unmount
+      if (blobUrlRef.current) {
+        URL.revokeObjectURL(blobUrlRef.current);
+        blobUrlRef.current = null;
+      }
+    };
+  }, [documentId]);
 
   const handleGenerateQuiz = async () => {
     setIsGenerating(true);
+    setGenerateStatus('loading');
+    setGeneratedQuizId(null);
     try {
-      // Hardcode documentId=1 for demo, num_questions=5, difficulty=MEDIUM
-      await generateQuiz(1, 5, 'MEDIUM');
-      message.success('Quiz generated successfully!');
-      navigate('/generated-content');
+      const result = await generateQuiz(documentId, 5, 'MEDIUM');
+      // result may contain quiz_id immediately or after polling
+      const newQuizId = result?.quiz_id || result?.id;
+
+      // Start polling to check when quiz is COMPLETED
+      setGenerateStatus('polling');
+      const pollQuizStatus = async () => {
+        try {
+          const quizzesRes = await getQuizzes();
+          
+          let allQuizzes = [];
+          const rawArray = Array.isArray(quizzesRes) ? quizzesRes : (quizzesRes?.quizzes || quizzesRes?.data || quizzesRes?.documents || quizzesRes?.items || []);
+          rawArray.forEach(item => {
+            if (!item) return;
+            if (item.quizzes && Array.isArray(item.quizzes)) allQuizzes.push(...item.quizzes);
+            else if (item.quiz_id || item.id || item.status) allQuizzes.push(item);
+          });
+
+          const docQuizzes = allQuizzes.filter(q => q?.document_id === documentId || !q?.document_id);
+          const latest = newQuizId
+            ? allQuizzes.find(q => (q.quiz_id || q.id) === newQuizId)
+            : docQuizzes[docQuizzes.length - 1];
+
+          if (latest) {
+             const status = (latest.status || '').toUpperCase();
+             if (status === 'COMPLETED' || status === 'SUCCESS') {
+               clearInterval(pollingRef.current);
+               setGeneratedQuizId(latest.quiz_id || latest.id);
+               setGenerateStatus('success');
+               setIsGenerating(false);
+               return;
+             } else if (status === 'FAILED' || status === 'ERROR') {
+               clearInterval(pollingRef.current);
+               setGenerateStatus('error');
+               message.error('Failed to generate quiz. Please try again.');
+               setIsGenerating(false);
+             }
+          }
+        } catch (e) {
+          console.warn('Polling error:', e);
+        }
+      };
+
+      // Poll every 2 seconds
+      pollingRef.current = setInterval(pollQuizStatus, 2000);
+      pollQuizStatus(); // immediate first check
+
     } catch (error) {
       console.error(error);
+      setGenerateStatus('error');
+      setIsGenerating(false);
       const errMsg = error.response?.data?.detail || 'Failed to generate quiz.';
       message.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
-      setIsGenerating(false);
     }
   };
+
+  // Cleanup polling on unmount
+  React.useEffect(() => {
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -68,28 +202,18 @@ const DocumentContent = () => {
   };
 
   const handleTabChange = (key) => {
-    navigate(tabRoutes[key]);
+    navigate(`${tabRoutes[key]}?id=${documentId}`);
   };
 
-  const menuRoutes = {
-    '1': '/dashboard',
-    '2': '/my-documents',
-    '3': '/quiz',
-  };
-
-  const handleMenuClick = ({ key }) => {
-    if (menuRoutes[key]) navigate(menuRoutes[key]);
-  };
-
-  const menuItems = [
+    const menuItems = [
     { key: '1', icon: <AppstoreOutlined />, label: 'Dashboard' },
     { key: '2', icon: <FileTextOutlined />, label: 'My Document' },
     { key: '3', icon: <QuestionCircleOutlined />, label: 'Quiz' },
     { key: '4', icon: <EditOutlined />, label: 'Essay' },
     { key: '5', icon: <NodeIndexOutlined />, label: 'Mindmaps' },
-    { key: '6', icon: <CalendarOutlined />, label: 'Study Plan' },
+    { key: '6', icon: <BuildOutlined />, label: 'Study Plan' },
     { type: 'divider', style: { margin: '16px 0' } },
-    { key: '7', icon: <SettingOutlined />, label: 'Settings' },
+    { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
   const tabItems = [
@@ -166,14 +290,14 @@ const DocumentContent = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                   <div style={{ padding: '4px 10px', backgroundColor: '#e6f4ff', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <FilePdfOutlined style={{ color: '#1890ff', fontSize: 14 }} />
-                    <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>PDF DOCUMENT</span>
+                    <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>{docInfo?.file_type?.toUpperCase() || 'DOCUMENT'}</span>
                   </div>
                   <span style={{ color: '#888', fontSize: '13px', fontWeight: 500 }}>
-                    Uploaded: Oct 24, 2023 • 2.4 MB
+                    Uploaded: {docInfo?.upload_date ? new Date(docInfo.upload_date).toLocaleDateString() : '—'} • {docInfo ? (docInfo.size >= 1024 ? (docInfo.size / 1024).toFixed(1) + ' MB' : docInfo.size.toFixed(0) + ' KB') : '—'}
                   </span>
                 </div>
                 <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#111', margin: 0, lineHeight: 1.3 }}>
-                  Introduction to Neural Networks.pdf
+                  {docInfo?.file_name || 'Document Content'}
                 </h1>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
@@ -213,21 +337,10 @@ const DocumentContent = () => {
                 borderRadius: '12px 12px 0 0'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Button
-                    size="small"
-                    icon={<LeftOutlined />}
-                    style={{ border: 'none', backgroundColor: 'transparent' }}
-                    onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
-                  />
+                  <FilePdfOutlined style={{ color: '#1890ff', fontSize: 16 }} />
                   <span style={{ fontSize: 13, fontWeight: 600, color: '#555' }}>
-                    Page {currentPage} / {totalPages}
+                    {docInfo?.file_name || 'PDF Document'}
                   </span>
-                  <Button
-                    size="small"
-                    icon={<RightOutlined />}
-                    style={{ border: 'none', backgroundColor: 'transparent' }}
-                    onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
-                  />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <ZoomOutOutlined style={{ color: '#999', cursor: 'pointer' }} />
@@ -244,131 +357,87 @@ const DocumentContent = () => {
               <div style={{
                 backgroundColor: '#fff',
                 margin: '24px',
-                padding: '60px 60px',
                 borderRadius: 4,
                 boxShadow: '0 1px 8px rgba(0,0,0,0.08)',
-                minHeight: 700
+                height: 800,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
               }}>
-                <h2 style={{ textAlign: 'center', fontWeight: 700, fontSize: 24, color: '#222', marginBottom: 4 }}>
-                  Introduction to Neural Networks
-                </h2>
-                <p style={{ textAlign: 'center', color: '#999', fontSize: 13, marginBottom: 40 }}>
-                  Technical Whitepaper v2.1
-                </p>
-
-                <h3 style={{ fontWeight: 800, fontSize: 16, color: '#111', marginBottom: 16, letterSpacing: 0.5 }}>
-                  1. ABSTRACT
-                </h3>
-                <p style={{ color: '#444', fontSize: 14, lineHeight: 1.8, marginBottom: 32 }}>
-                  Neural networks are a subset of machine learning and are at the heart of deep learning
-                  algorithms. Their name and structure are inspired by the human brain, mimicking the
-                  way that biological neurons signal to one another. Artificial neural networks (ANNs) are
-                  comprised of a node layers, containing an input layer, one or more hidden layers, and an
-                  output layer.
-                </p>
-
-                <h3 style={{ fontWeight: 800, fontSize: 16, color: '#111', marginBottom: 16, letterSpacing: 0.5 }}>
-                  2. BASIC ARCHITECTURE
-                </h3>
-                <p style={{ color: '#444', fontSize: 14, lineHeight: 1.8, marginBottom: 24 }}>
-                  Each node, or artificial neuron, connects to another and has an associated weight and
-                  threshold. If the output of any individual node is above the specified threshold value, that
-                  node is activated, sending data to the next layer of the network. Otherwise, no data is
-                  passed along to the next layer.
-                </p>
-
-                {/* Neural Network Diagram */}
-                <div style={{
-                  backgroundColor: '#f9f9f9',
-                  borderRadius: 12,
-                  padding: '32px',
-                  margin: '24px 0 32px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center'
-                }}>
-                  <svg width="320" height="200" viewBox="0 0 320 200">
-                    {/* Input Layer */}
-                    <circle cx="60" cy="50" r="22" fill="#e3f0ff" stroke="#91caff" strokeWidth="2" />
-                    <text x="60" y="55" textAnchor="middle" fontSize="11" fontWeight="600" fill="#1890ff">IN 1</text>
-
-                    <circle cx="60" cy="110" r="22" fill="#e3f0ff" stroke="#91caff" strokeWidth="2" />
-                    <text x="60" y="115" textAnchor="middle" fontSize="11" fontWeight="600" fill="#1890ff">IN 2</text>
-
-                    <circle cx="60" cy="170" r="22" fill="#e3f0ff" stroke="#91caff" strokeWidth="2" />
-                    <text x="60" y="175" textAnchor="middle" fontSize="11" fontWeight="600" fill="#1890ff">IN 3</text>
-
-                    {/* Hidden Layer */}
-                    <circle cx="170" cy="30" r="22" fill="#e6f7e6" stroke="#95de95" strokeWidth="2" />
-                    <text x="170" y="35" textAnchor="middle" fontSize="11" fontWeight="600" fill="#52c41a">H 1</text>
-
-                    <circle cx="170" cy="80" r="22" fill="#e6f7e6" stroke="#95de95" strokeWidth="2" />
-                    <text x="170" y="85" textAnchor="middle" fontSize="11" fontWeight="600" fill="#52c41a">H 2</text>
-
-                    <circle cx="170" cy="130" r="22" fill="#e6f7e6" stroke="#95de95" strokeWidth="2" />
-                    <text x="170" y="135" textAnchor="middle" fontSize="11" fontWeight="600" fill="#52c41a">H 3</text>
-
-                    <circle cx="170" cy="180" r="22" fill="#e6f7e6" stroke="#95de95" strokeWidth="2" />
-                    <text x="170" y="185" textAnchor="middle" fontSize="11" fontWeight="600" fill="#52c41a">H 4</text>
-
-                    {/* Output Layer */}
-                    <circle cx="280" cy="110" r="22" fill="#fff0e6" stroke="#ffb87a" strokeWidth="2" />
-                    <text x="280" y="115" textAnchor="middle" fontSize="11" fontWeight="600" fill="#fa8c16">OUT</text>
-
-                    {/* Connections - Input to Hidden */}
-                    <line x1="82" y1="50" x2="148" y2="30" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="50" x2="148" y2="80" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="50" x2="148" y2="130" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="50" x2="148" y2="180" stroke="#d9d9d9" strokeWidth="1" />
-
-                    <line x1="82" y1="110" x2="148" y2="30" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="110" x2="148" y2="80" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="110" x2="148" y2="130" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="110" x2="148" y2="180" stroke="#d9d9d9" strokeWidth="1" />
-
-                    <line x1="82" y1="170" x2="148" y2="30" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="170" x2="148" y2="80" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="170" x2="148" y2="130" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="82" y1="170" x2="148" y2="180" stroke="#d9d9d9" strokeWidth="1" />
-
-                    {/* Connections - Hidden to Output */}
-                    <line x1="192" y1="30" x2="258" y2="110" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="192" y1="80" x2="258" y2="110" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="192" y1="130" x2="258" y2="110" stroke="#d9d9d9" strokeWidth="1" />
-                    <line x1="192" y1="180" x2="258" y2="110" stroke="#d9d9d9" strokeWidth="1" />
-                  </svg>
-                  <p style={{ color: '#999', fontSize: 12, marginTop: 12, fontStyle: 'italic' }}>
-                    Figure 1.1: Simplified Multi-Layer Perceptron (MLP) Structure
-                  </p>
-                </div>
-
-                <h3 style={{ fontWeight: 800, fontSize: 16, color: '#111', marginBottom: 16, letterSpacing: 0.5 }}>
-                  3. ACTIVATION FUNCTIONS
-                </h3>
-                <p style={{ color: '#444', fontSize: 14, lineHeight: 1.8, marginBottom: 16 }}>
-                  Activation functions determine the output of a neural network model. It also determines
-                  whether a neuron should be activated or not. The main purpose of the activation
-                  function is to introduce non-linearity into the output of a neuron.
-                </p>
-                <div style={{ paddingLeft: 24, borderLeft: '3px solid #e8e8e8', marginBottom: 16 }}>
-                  <p style={{ color: '#444', fontSize: 14, lineHeight: 1.8, margin: '8px 0' }}>
-                    <strong>Sigmoid Function:</strong> A classic activation function that maps values to a range
-                    between 0 and 1.
-                  </p>
-                  <p style={{ color: '#444', fontSize: 14, lineHeight: 1.8, margin: '8px 0' }}>
-                    <strong>ReLU (Rectified Linear Unit):</strong> Currently the most widely used activation function for
-                    deep learning.
-                  </p>
-                  <p style={{ color: '#444', fontSize: 14, lineHeight: 1.8, margin: '8px 0' }}>
-                    <strong>Tanh:</strong> Maps output values between -1 and 1.
-                  </p>
-                </div>
+                {pdfLoading && (
+                  <div style={{ textAlign: 'center' }}>
+                    <Spin size="large" />
+                    <div style={{ marginTop: 12, color: '#888', fontSize: 14 }}>Đang tải tài liệu...</div>
+                  </div>
+                )}
+                {!pdfLoading && pdfError && (
+                  <div style={{ textAlign: 'center', color: '#ff4d4f' }}>
+                    <FilePdfOutlined style={{ fontSize: 48, marginBottom: 12 }} />
+                    <div style={{ fontSize: 15, fontWeight: 600 }}>Không thể tải tài liệu PDF</div>
+                    <div style={{ fontSize: 13, color: '#888', marginTop: 6 }}>Vui lòng thử lại hoặc kiểm tra kết nối.</div>
+                  </div>
+                )}
+                {!pdfLoading && !pdfError && pdfBlobUrl && (
+                  <iframe
+                    src={pdfBlobUrl}
+                    width="100%"
+                    height="100%"
+                    style={{ border: 'none', display: 'block' }}
+                    title="Document Viewer"
+                  />
+                )}
               </div>
             </div>
           </div>
         </Content>
       </Layout>
-      <AIGeneratingModal open={isGenerating} onCancel={() => setIsGenerating(false)} />
+      <AIGeneratingModal open={isGenerating && generateStatus === 'loading'} onCancel={() => { setIsGenerating(false); setGenerateStatus('idle'); }} />
+
+      {/* Polling + Success Modal */}
+      <Modal
+        open={generateStatus === 'polling' || generateStatus === 'success'}
+        footer={null}
+        closable={generateStatus === 'success'}
+        onCancel={() => setGenerateStatus('idle')}
+        centered
+        width={420}
+      >
+        {generateStatus === 'polling' && (
+          <div style={{ textAlign: 'center', padding: '32px 16px' }}>
+            <Spin size="large" />
+            <div style={{ marginTop: 20, fontSize: 16, fontWeight: 700, color: '#111' }}>Generating Quiz...</div>
+            <div style={{ marginTop: 8, color: '#888', fontSize: 13 }}>AI is creating questions from your document. This usually takes 15–30 seconds.</div>
+          </div>
+        )}
+        {generateStatus === 'success' && (
+          <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+            <CheckCircleFilled style={{ fontSize: 56, color: '#52c41a' }} />
+            <div style={{ marginTop: 16, fontSize: 20, fontWeight: 800, color: '#111' }}>Quiz Created Successfully! 🎉</div>
+            <div style={{ marginTop: 8, color: '#666', fontSize: 13, lineHeight: 1.6 }}>Your quiz has been generated and is ready to take. Click below to view it now.</div>
+            <div style={{ marginTop: 24, display: 'flex', gap: 12, justifyContent: 'center' }}>
+              <Button
+                type="primary"
+                size="large"
+                style={{ borderRadius: 8, fontWeight: 700, padding: '0 28px' }}
+                onClick={() => {
+                  setGenerateStatus('idle');
+                  navigate(generatedQuizId ? `/quiz?id=${generatedQuizId}` : `/generated-content?id=${documentId}`);
+                }}
+              >
+                View Quiz
+              </Button>
+              <Button
+                size="large"
+                style={{ borderRadius: 8, fontWeight: 600 }}
+                onClick={() => setGenerateStatus('idle')}
+              >
+                Stay Here
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </Layout>
   );
 };

@@ -10,6 +10,8 @@ import DocumentSummarize from './pages/DocumentSummarize';
 import AIGeneratingModal from './pages/AIGeneratingModal';
 import MyDocuments from './pages/MyDocuments';
 import QuizPage from './pages/QuizPage';
+import EssayPage from './pages/EssayPage';
+import MindmapPage from './pages/MindmapPage';
 
 function App() {
   return (
@@ -25,6 +27,8 @@ function App() {
       <Route path="/document-history" element={<DocumentHistory />} />
       <Route path="/document-summarize" element={<DocumentSummarize />} />
       <Route path="/quiz" element={<QuizPage />} />
+      <Route path="/essay" element={<EssayPage />} />
+      <Route path="/mindmap" element={<MindmapPage />} />
       <Route path="/ai-generating" element={<AIGeneratingModal open={true} onCancel={() => window.history.back()} />} />
     </Routes>
   );

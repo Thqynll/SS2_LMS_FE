@@ -1,6 +1,17 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Layout, Menu, Input, Button, Table, Badge, Avatar, Upload, message, Dropdown } from 'antd';
+import {
+  useNavigate } from 'react-router-dom';
+import { Layout,
+  Menu,
+  Input,
+  Button,
+  Table,
+  Badge,
+  Avatar,
+  Upload,
+  message,
+  Dropdown,
+  Modal } from 'antd';
 import {
   AppstoreOutlined,
   FileTextOutlined,
@@ -17,10 +28,7 @@ import {
   FileWordOutlined,
   UserOutlined,
   LogoutOutlined,
-} from '@ant-design/icons';
-
-import { uploadDocument, getDocumentList } from '../api/axiosClient';
-
+  BuildOutlined
 const { Sider, Content } = Layout;
 
 const Dashboard = () => {
@@ -31,49 +39,60 @@ const Dashboard = () => {
     { key: '3', icon: <QuestionCircleOutlined />, label: 'Quiz' },
     { key: '4', icon: <EditOutlined />, label: 'Essay' },
     { key: '5', icon: <NodeIndexOutlined />, label: 'Mindmaps' },
-    { key: '6', icon: <CalendarOutlined />, label: 'Study Plan' },
+    { key: '6', icon: <BuildOutlined />, label: 'Study Plan' },
     { type: 'divider', style: { margin: '16px 0' } },
-    { key: '7', icon: <SettingOutlined />, label: 'Settings' },
+    { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
   const menuRoutes = {
     '1': '/dashboard',
     '2': '/my-documents',
     '3': '/quiz',
+    '4': '/essay',
+    '5': '/mindmap',
   };
 
   const handleMenuClick = ({ key }) => {
-    if (menuRoutes[key]) navigate(menuRoutes[key]);
+    const routes = {
+      '1': '/dashboard',
+      '2': '/my-documents',
+      '3': '/quiz',
+      '4': '/essay',
+      '5': '/mindmap'
+    };
+    if (routes[key]) navigate(routes[key]);
+  };
+    if (routes[key]) navigate(routes[key]);
   };
 
   const [uploading, setUploading] = React.useState(false);
   const [data, setData] = React.useState([]);
   const [totalCount, setTotalCount] = React.useState(0);
-  
+
   const fetchDocuments = React.useCallback(async () => {
     try {
       const response = await getDocumentList({ page: 1, page_size: 5 });
       if (response && response.documents) {
-          const formattedData = response.documents.map((doc) => ({
-              key: doc.document_id.toString(),
-              document_id: doc.document_id,
-              name: doc.file_name,
-              type: doc.file_type.toLowerCase(),
-              date: new Date(doc.upload_date).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric'
-              }),
-              size: doc.size >= 1024
-                ? (doc.size / 1024).toFixed(1) + ' MB'
-                : doc.size.toFixed(0) + ' KB'
-          }));
-          setData(formattedData);
-          setTotalCount(response.total_count || formattedData.length);
+        const formattedData = response.documents.map((doc) => ({
+          key: doc.document_id.toString(),
+          document_id: doc.document_id,
+          name: doc.file_name,
+          type: doc.file_type.toLowerCase(),
+          date: new Date(doc.upload_date).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+          }),
+          size: doc.size >= 1024
+            ? (doc.size / 1024).toFixed(1) + ' MB'
+            : doc.size.toFixed(0) + ' KB'
+        }));
+        setData(formattedData);
+        setTotalCount(response.total_count || formattedData.length);
       }
     } catch (error) {
-       console.error('Error fetching document list:', error);
-       message.error('Failed to fetch recent documents.');
+      console.error('Error fetching document list:', error);
+      message.error('Failed to fetch recent documents.');
     }
   }, []);
 
@@ -116,7 +135,7 @@ const Dashboard = () => {
       dataIndex: 'name',
       key: 'name',
       render: (text, record) => (
-        <div 
+        <div
           onClick={() => navigate(`/document-content?id=${record.document_id}`)}
           style={{ display: 'flex', alignItems: 'center', gap: '12px', fontWeight: 600, color: '#222', cursor: 'pointer' }}
         >
@@ -173,22 +192,22 @@ const Dashboard = () => {
       {/* Main Layout */}
       <Layout style={{ backgroundColor: '#fafbfc' }}>
         {/* Header content inline */}
-        <div style={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center', 
-          padding: '16px 40px', 
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '16px 40px',
           backgroundColor: '#fff',
-          borderBottom: '1px solid #f0f0f0' 
+          borderBottom: '1px solid #f0f0f0'
         }}>
           <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#111' }}>
             Welcome back, Scholar
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-            <Input 
-              prefix={<SearchOutlined style={{ color: '#bfbfbf', fontSize: '16px' }} />} 
-              placeholder="Search in document..." 
-              style={{ width: '300px', borderRadius: '8px', backgroundColor: '#f5f5f5', border: 'none', padding: '8px 16px' }} 
+            <Input
+              prefix={<SearchOutlined style={{ color: '#bfbfbf', fontSize: '16px' }} />}
+              placeholder="Search in document..."
+              style={{ width: '300px', borderRadius: '8px', backgroundColor: '#f5f5f5', border: 'none', padding: '8px 16px' }}
             />
             <Badge dot color="#1890ff" offset={[-2, 2]}>
               <BellOutlined style={{ fontSize: '20px', color: '#555', cursor: 'pointer' }} />
@@ -204,7 +223,7 @@ const Dashboard = () => {
         {/* Content */}
         <Content style={{ padding: '40px' }}>
           <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
-            
+
             {/* Upload Document Section */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '16px' }}>
               <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#111' }}>Upload Document</h3>
@@ -226,12 +245,12 @@ const Dashboard = () => {
               }}
             >
               <div style={{ marginBottom: '20px' }}>
-                <div style={{ 
-                  display: 'inline-flex', 
-                  justifyContent: 'center', 
-                  alignItems: 'center', 
-                  width: '72px', height: '72px', 
-                  backgroundColor: '#e6f7ff', 
+                <div style={{
+                  display: 'inline-flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  width: '72px', height: '72px',
+                  backgroundColor: '#e6f7ff',
                   borderRadius: '50%',
                   color: '#1890ff',
                   fontSize: '32px'
@@ -259,17 +278,17 @@ const Dashboard = () => {
             </div>
 
             <div style={{ backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #f0f0f0', overflow: 'hidden' }}>
-              <Table 
-                columns={columns} 
-                dataSource={data} 
-                pagination={{ 
+              <Table
+                columns={columns}
+                dataSource={data}
+                pagination={{
                   position: ['bottomRight'],
                   showTotal: (total, range) => <span style={{ color: '#888', fontWeight: 500 }}>Showing {range[1]} of {totalCount} documents</span>,
                   pageSize: 4,
                   size: 'small',
                   style: { padding: '16px 24px', margin: 0, borderTop: '1px solid #f0f0f0', backgroundColor: '#fafbfc' },
                   total: totalCount
-                }} 
+                }}
               />
             </div>
 

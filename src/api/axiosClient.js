@@ -180,6 +180,51 @@ export const deleteDocument = async (documentId) => {
 };
 
 // ──────────────────────────────────────────────
+// Quiz APIs
+// ──────────────────────────────────────────────
+
+/**
+ * GET /quizzes/
+ * Query params: search, file_type, status, page, page_size
+ */
+export const getQuizzes = async (params = {}) => {
+  const response = await axiosClient.get('/quizzes/', { params });
+  return response.data;
+};
+
+/**
+ * GET /quizzes/{quiz_id}
+ */
+export const getQuizById = async (quizId) => {
+  const response = await axiosClient.get(`/quizzes/${quizId}`);
+  return response.data;
+};
+
+/**
+ * DELETE /quizzes/{quiz_id}
+ */
+export const deleteQuiz = async (quizId) => {
+  const response = await axiosClient.delete(`/quizzes/${quizId}`);
+  return response.data;
+};
+
+/**
+ * POST /quizzes/{quiz_id}/submit
+ */
+export const submitQuiz = async (quizId, answers) => {
+  const response = await axiosClient.post(`/quizzes/${quizId}/submit`, { answers });
+  return response.data;
+};
+
+/**
+ * GET /quizzes/{quiz_id}/attempts
+ */
+export const getQuizAttempts = async (quizId) => {
+  const response = await axiosClient.get(`/quizzes/${quizId}/attempts`);
+  return response.data;
+};
+
+// ──────────────────────────────────────────────
 // Utility
 // ──────────────────────────────────────────────
 

@@ -1,8 +1,22 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Layout, Menu, Input, Button, Avatar, Badge, Tabs, message, Dropdown } from 'antd';
+import React, { useState, useEffect } from 'react';
+import {
+  useNavigate,
+  useSearchParams } from 'react-router-dom';
+import { Layout,
+  Menu,
+  Input,
+  Button,
+  Avatar,
+  Badge,
+  Tabs,
+  message,
+  Dropdown,
+  Spin } from 'antd';
 import AIGeneratingModal from './AIGeneratingModal';
-import { generateQuiz } from '../api/axiosClient';
+import { generateQuiz,
+  getDocumentList,
+  getDocumentHistory,
+  getQuizzes } from '../api/axiosClient';
 import {
   AppstoreOutlined,
   FileTextOutlined,
@@ -20,25 +34,88 @@ import {
   StarFilled,
   UserOutlined,
   LogoutOutlined,
-} from '@ant-design/icons';
-
-const { Sider, Content } = Layout;
-
+  BuildOutlined
 const DocumentHistory = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const documentId = parseInt(searchParams.get('id'), 10) || 1;
   const [isGenerating, setIsGenerating] = useState(false);
+  const [docInfo, setDocInfo] = useState(null);
+  const [historyInfo, setHistoryInfo] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchInfo = async () => {
+      setLoading(true);
+      try {
+        const listRes = await getDocumentList({ page: 1, page_size: 50 });
+        const found = listRes?.documents?.find(d => d.document_id === documentId);
+        if (found) setDocInfo(found);
+
+        const histRes = await getDocumentHistory(documentId);
+        
+        // Cố gắng extract array history từ API response một cách an toàn
+        let historyArray = [];
+        if (Array.isArray(histRes)) {
+            historyArray = histRes;
+        } else if (histRes && typeof histRes === 'object') {
+            historyArray = histRes.history || histRes.data || histRes.items || Object.values(histRes).find(v => Array.isArray(v)) || [];
+        }
+        
+        setHistoryInfo(Array.isArray(historyArray) ? historyArray : []);
+      } catch (error) {
+        console.error('Error loading history info:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchInfo();
+  }, [documentId]);
 
   const handleGenerateQuiz = async () => {
     setIsGenerating(true);
     try {
-      await generateQuiz(1, 5, 'MEDIUM');
-      message.success('Quiz generated successfully!');
-      navigate('/generated-content');
+      const result = await generateQuiz(documentId, 5, 'MEDIUM');
+      const newQuizId = result?.quiz_id || result?.id;
+
+      // Poll until quiz is COMPLETED
+      const pollInterval = setInterval(async () => {
+        try {
+          const qRes = await getQuizzes({ page: 1, page_size: 100 });
+          let allQuizzes = [];
+          const rawArray = Array.isArray(qRes) ? qRes : (qRes?.quizzes || qRes?.data || qRes?.documents || qRes?.items || []);
+          rawArray.forEach(item => {
+            if (!item) return;
+            if (item.quizzes && Array.isArray(item.quizzes)) allQuizzes.push(...item.quizzes);
+            else if (item.quiz_id || item.id || item.status) allQuizzes.push(item);
+          });
+
+          const target = newQuizId
+            ? allQuizzes.find(q => (q.quiz_id || q.id) === newQuizId)
+            : allQuizzes.filter(q => parseInt(q.document_id, 10) === documentId).pop();
+
+          if (target) {
+            const status = (target.status || '').toUpperCase();
+            if (status === 'COMPLETED' || status === 'SUCCESS') {
+              clearInterval(pollInterval);
+              setIsGenerating(false);
+              message.success('Quiz generated successfully! 🎉');
+              navigate(`/quiz?id=${target.quiz_id || target.id}`);
+            } else if (status === 'FAILED' || status === 'ERROR') {
+              clearInterval(pollInterval);
+              setIsGenerating(false);
+              message.error('Failed to generate quiz. Please try again.');
+            }
+          }
+        } catch (e) {
+          console.warn('Polling error:', e);
+        }
+      }, 2000);
     } catch (error) {
       console.error(error);
+      setIsGenerating(false);
       const errMsg = error.response?.data?.detail || 'Failed to generate quiz.';
       message.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
-      setIsGenerating(false);
     }
   };
 
@@ -62,28 +139,18 @@ const DocumentHistory = () => {
   };
 
   const handleTabChange = (key) => {
-    navigate(tabRoutes[key]);
+    navigate(`${tabRoutes[key]}?id=${documentId}`);
   };
 
-  const menuRoutes = {
-    '1': '/dashboard',
-    '2': '/my-documents',
-    '3': '/quiz',
-  };
-
-  const handleMenuClick = ({ key }) => {
-    if (menuRoutes[key]) navigate(menuRoutes[key]);
-  };
-
-  const menuItems = [
+    const menuItems = [
     { key: '1', icon: <AppstoreOutlined />, label: 'Dashboard' },
     { key: '2', icon: <FileTextOutlined />, label: 'My Document' },
     { key: '3', icon: <QuestionCircleOutlined />, label: 'Quiz' },
     { key: '4', icon: <EditOutlined />, label: 'Essay' },
     { key: '5', icon: <NodeIndexOutlined />, label: 'Mindmaps' },
-    { key: '6', icon: <CalendarOutlined />, label: 'Study Plan' },
+    { key: '6', icon: <BuildOutlined />, label: 'Study Plan' },
     { type: 'divider', style: { margin: '16px 0' } },
-    { key: '7', icon: <SettingOutlined />, label: 'Settings' },
+    { key: '7', icon: <SettingOutlined />, label: 'Settings' }
   ];
 
   const tabItems = [
@@ -128,10 +195,10 @@ const DocumentHistory = () => {
         }}>
           <div>
             <div style={{ fontSize: '12px', color: '#999', marginBottom: 2 }}>
-              <span onClick={() => navigate('/my-documents')} style={{ cursor: 'pointer', transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#999'}>Documents</span> &gt; Intro to Deep Learning.pdf
+              <span onClick={() => navigate('/my-documents')} style={{ cursor: 'pointer', transition: 'color 0.2s' }} onMouseEnter={(e) => e.target.style.color = '#1890ff'} onMouseLeave={(e) => e.target.style.color = '#999'}>Documents</span> &gt; {docInfo?.file_name || 'Document'}
             </div>
             <div style={{ fontWeight: 700, fontSize: '16px', color: '#111' }}>
-              Neural Networks Deep Dive
+              {docInfo ? docInfo.file_name.replace(/\.[^/.]+$/, "") : "Document Name"}
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
@@ -160,14 +227,14 @@ const DocumentHistory = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                   <div style={{ padding: '4px 10px', backgroundColor: '#e6f4ff', borderRadius: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
                     <FilePdfOutlined style={{ color: '#1890ff', fontSize: 14 }} />
-                    <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>PDF DOCUMENT</span>
+                    <span style={{ color: '#1890ff', fontWeight: 700, fontSize: 12, letterSpacing: 0.5 }}>{docInfo?.file_type?.toUpperCase() || 'DOCUMENT'}</span>
                   </div>
                   <span style={{ color: '#888', fontSize: '13px', fontWeight: 500 }}>
-                    Uploaded: Oct 24, 2023 • 2.4 MB
+                    Uploaded: {docInfo?.upload_date ? new Date(docInfo.upload_date).toLocaleDateString() : '—'} • {docInfo ? (docInfo.size >= 1024 ? (docInfo.size / 1024).toFixed(1) + ' MB' : docInfo.size.toFixed(0) + ' KB') : '—'}
                   </span>
                 </div>
                 <h1 style={{ fontSize: '26px', fontWeight: 800, color: '#111', margin: 0, lineHeight: 1.3 }}>
-                  Introduction to Neural Networks.pdf
+                  {docInfo?.file_name || 'Document Content'}
                 </h1>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'flex-end', flexShrink: 0 }}>
@@ -202,115 +269,75 @@ const DocumentHistory = () => {
 
             {/* History List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 32 }}>
-              {/* Generated Quiz 1 */}
-              <div style={{
-                backgroundColor: '#fff',
-                borderRadius: 12,
-                border: '1px solid #f0f0f0',
-                padding: '20px 24px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}>
-                <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-                  <div style={{
-                    width: 48, height: 48, borderRadius: 12,
-                    backgroundColor: '#e6f7ff', display: 'flex',
-                    alignItems: 'center', justifyContent: 'center',
-                    fontSize: 24, color: '#1890ff'
-                  }}>
-                    <CheckCircleFilled />
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 16, color: '#111', marginBottom: 4 }}>Generated Quiz 1</div>
-                    <p style={{ color: '#555', fontSize: 14, margin: '0 0 4px', maxWidth: 650 }}>
-                      AI successfully extracted key concepts and generated a 10-question multiple choice assessment.
-                    </p>
-                    <div style={{ fontSize: 13, color: '#999' }}>Oct 25, 2023 • 14:20</div>
-                  </div>
-                </div>
-                <div style={{ display: 'inline-flex', padding: '6px 16px', backgroundColor: '#f6ffed', color: '#52c41a', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
-                  COMPLETED
-                </div>
-              </div>
+              {loading ? (
+                <div style={{ textAlign: 'center', padding: '40px 0' }}><Spin size="large" /></div>
+              ) : historyInfo && historyInfo.length > 0 ? (
+                historyInfo.map((item, index) => {
+                  const status = (item.status || '').toUpperCase();
+                  const isCompleted = status === 'COMPLETED' || status === 'SUCCESS' || status === 'DONE';
+                  const isFailed = status === 'FAILED' || status === 'ERROR';
+                  const isProcessing = status === 'PROCESSING' || status === 'IN_PROGRESS' || status === 'PENDING';
+                  const title = item.action || item.event_type || item.title || `Event ${index + 1}`;
+                  const desc = item.description || item.details || item.message || '';
+                  const date = item.timestamp || item.created_at || item.event_date || new Date().toISOString();
 
-              {/* Attempted Quiz 1 */}
-              <div style={{
-                backgroundColor: '#fff',
-                borderRadius: 12,
-                border: '1px solid #f0f0f0',
-                padding: '20px 24px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}>
-                <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-                  <div style={{
-                    width: 48, height: 48, borderRadius: 12,
-                    backgroundColor: '#f6ffed', display: 'flex',
-                    alignItems: 'center', justifyContent: 'center',
-                    fontSize: 24, color: '#52c41a'
-                  }}>
-                    <span style={{ fontSize: 20, fontWeight: 800 }}>✓</span>
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 16, color: '#111', marginBottom: 4 }}>Attempted Quiz 1</div>
-                    <div style={{
-                      display: 'inline-flex',
+                  let iconBg = '#e6f7ff';
+                  let iconColor = '#1890ff';
+                  let badgeBg = '#f6ffed';
+                  let badgeColor = '#52c41a';
+                  let badgeText = status || 'COMPLETED';
+
+                  if (isFailed) {
+                    iconBg = '#fff1f0'; iconColor = '#f5222d';
+                    badgeBg = '#fff1f0'; badgeColor = '#f5222d';
+                  } else if (isProcessing) {
+                    iconBg = '#fff7e6'; iconColor = '#fa8c16';
+                    badgeBg = '#fff7e6'; badgeColor = '#fa8c16';
+                  } else if (isCompleted) {
+                    iconBg = '#e6f7ff'; iconColor = '#1890ff';
+                    badgeBg = '#f6ffed'; badgeColor = '#52c41a';
+                  }
+
+                  return (
+                    <div key={item.event_id || item.history_id || index} style={{
+                      backgroundColor: '#fff',
+                      borderRadius: 12,
+                      border: '1px solid #f0f0f0',
+                      padding: '20px 24px',
+                      display: 'flex',
                       alignItems: 'center',
-                      gap: 6,
-                      backgroundColor: '#f5f5f5',
-                      borderRadius: 20,
-                      padding: '4px 12px',
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: '#555',
-                      marginBottom: 6
+                      justifyContent: 'space-between'
                     }}>
-                      <StarFilled style={{ color: '#faad14', fontSize: 14 }} />
-                      Score: 85%
+                      <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
+                        <div style={{
+                          width: 48, height: 48, borderRadius: 12,
+                          backgroundColor: iconBg, display: 'flex',
+                          alignItems: 'center', justifyContent: 'center',
+                          fontSize: 24, color: iconColor
+                        }}>
+                          {isCompleted ? <CheckCircleFilled /> : <ClockCircleOutlined />}
+                        </div>
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: 16, color: '#111', marginBottom: 4 }}>{title}</div>
+                          {desc && (
+                            <p style={{ color: '#555', fontSize: 14, margin: '0 0 4px', maxWidth: 650 }}>
+                              {desc}
+                            </p>
+                          )}
+                          <div style={{ fontSize: 13, color: '#999' }}>{new Date(date).toLocaleString()}</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'inline-flex', padding: '6px 16px', backgroundColor: badgeBg, color: badgeColor, borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
+                        {badgeText}
+                      </div>
                     </div>
-                    <div style={{ fontSize: 13, color: '#999' }}>Oct 25, 2023 • 15:45</div>
-                  </div>
+                  );
+                })
+              ) : (
+                <div style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
+                  No history found
                 </div>
-                <div style={{ display: 'inline-flex', padding: '6px 16px', backgroundColor: '#f6ffed', color: '#52c41a', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
-                  COMPLETED
-                </div>
-              </div>
-
-              {/* Generated Essay */}
-              <div style={{
-                backgroundColor: '#fff',
-                borderRadius: 12,
-                border: '1px solid #f0f0f0',
-                padding: '20px 24px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}>
-                <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
-                  <div style={{
-                    width: 48, height: 48, borderRadius: 12,
-                    backgroundColor: '#fff7e6', display: 'flex',
-                    alignItems: 'center', justifyContent: 'center'
-                  }}>
-                    <div style={{
-                      width: 14, height: 14, borderRadius: '50%',
-                      backgroundColor: '#fa8c16'
-                    }} />
-                  </div>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 16, color: '#111', marginBottom: 4 }}>Generated Essay</div>
-                    <p style={{ color: '#888', fontSize: 14, margin: '0 0 4px', maxWidth: 650 }}>
-                      This usually takes about 2 minutes. We'll notify you when it's ready.
-                    </p>
-                    <div style={{ fontSize: 13, color: '#999' }}>Oct 25, 2023 • 16:10</div>
-                  </div>
-                </div>
-                <div style={{ display: 'inline-flex', padding: '6px 16px', backgroundColor: '#fff7e6', color: '#fa8c16', borderRadius: 20, fontSize: 12, fontWeight: 700 }}>
-                  IN PROCESS
-                </div>
-              </div>
+              )}
             </div>
 
           </div>

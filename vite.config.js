@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://tumefacient-freddie-uncompletely.ngrok-free.dev',
+        target: 'http://139.59.99.212:8000',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
         headers: {
