@@ -17,7 +17,8 @@ import { Layout,
 import AIGeneratingModal from './AIGeneratingModal';
 import { generateQuiz,
   getDocumentList,
-  getQuizzes } from '../api/axiosClient';
+  getQuizzes,
+  createEssay } from '../api/axiosClient';
 import {
   CheckCircleFilled,
   AppstoreOutlined,
@@ -181,6 +182,24 @@ const DocumentContent = () => {
     }
   };
 
+  const handleGenerateEssay = async () => {
+    setIsGenerating(true);
+    setGenerateStatus('loading');
+    try {
+      await createEssay(documentId);
+      setGenerateStatus('idle');
+      message.success('Essay generated successfully! 🎉');
+      navigate(`/generated-content?id=${documentId}`);
+    } catch (error) {
+      console.error(error);
+      setGenerateStatus('error');
+      const errMsg = error.response?.data?.detail || 'Failed to generate essay.';
+      message.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   // Cleanup polling on unmount
   React.useEffect(() => {
     return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
@@ -319,7 +338,7 @@ const DocumentContent = () => {
                 <Button onClick={handleGenerateQuiz} type="primary" icon={<QuestionCircleOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, boxShadow: '0 4px 10px rgba(24, 144, 255, 0.2)' }}>
                   Generate Quiz
                 </Button>
-                <Button icon={<EditOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, borderColor: '#d9d9d9' }}>
+                <Button onClick={handleGenerateEssay} icon={<EditOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, borderColor: '#d9d9d9' }}>
                   Generate Essay
                 </Button>
                 <Button icon={<NodeIndexOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, borderColor: '#d9d9d9' }}>

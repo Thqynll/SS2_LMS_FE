@@ -225,6 +225,43 @@ export const getQuizAttempts = async (quizId) => {
 };
 
 // ──────────────────────────────────────────────
+// Essay APIs
+// ──────────────────────────────────────────────
+
+/**
+ * POST /essays/generate/{document_id}
+ */
+export const createEssay = async (documentId) => {
+  const response = await axiosClient.post(`/essays/generate/${documentId}`);
+  return response.data;
+};
+
+/**
+ * GET /essays/list-by-documents
+ */
+export const getEssaysOverview = async () => {
+  const response = await axiosClient.get('/essays/list-by-documents');
+  return response.data;
+};
+
+/**
+ * GET /essays/{essay_id}
+ */
+export const getEssayDetail = async (essayId) => {
+  const response = await axiosClient.get(`/essays/${essayId}`);
+  return response.data;
+};
+
+/**
+ * POST /essays/{essay_id}/submit
+ */
+export const submitEssay = async (essayId, textAnswer) => {
+  const response = await axiosClient.post(`/essays/${essayId}/submit`, { text_answer: textAnswer });
+  return response.data;
+};
+
+
+// ──────────────────────────────────────────────
 // Utility
 // ──────────────────────────────────────────────
 

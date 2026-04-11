@@ -9,7 +9,9 @@ import {
   Tooltip,
   Divider,
   Select,
-  Tag } from 'antd';
+  Tag,
+  Dropdown,
+  message } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { TransformWrapper,
   TransformComponent } from 'react-zoom-pan-pinch';
@@ -49,32 +51,17 @@ import {
 const { Sider, Content } = Layout;
 
 const sampleMindmap = `mindmap
-  root((Trí Tuệ Nhân Tạo))
-    Machine Learning
-      [Supervised Learning]
-        ((Classification))
-        ((Regression))
-      [Unsupervised Learning]
-        ((Clustering))
-        ((Dimensionality Reduction))
-    Deep Learning
-      [Neural Networks]
-        ((CNN))
-        ((RNN))
-      [Generative AI]
-        ((LLMs))
-        ((Stable Diffusion))
-    Natural Language Processing
-      [Text Processing]
-        ((Tokenization))
-        ((Stemming))
-      [Applications]
-        ((Chatbots))
-        ((Translation))
-    Computer Vision
-      [Image Analysis]
-        ((Object Detection))
-        ((Face Recognition))
+  root(Neural Networks<br/>Central Topic)
+    Learning
+      (Backpropagation)
+      (Gradient Descent)
+    Architecture
+      (Input Layer)
+      (Hidden Layers)
+      (Output Layer)
+    Applications
+      (Computer Vision)
+      (NLP)
 `;
 
 const mockDocuments = [
@@ -135,6 +122,68 @@ const MindmapPage = () => {
         setActiveMindmapTitle(title);
         setView('detail');
     };
+
+    const handleExportPDF = () => {
+        const hide = message.loading('Preparing PDF...', 0);
+        try {
+            const svg = document.querySelector('.mermaid svg');
+            if (!svg) {
+                message.error('Mindmap not found to export.');
+                hide();
+                return;
+            }
+
+            // Simple print-based export
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <html>
+                    <head>
+                        <title>Export Mindmap - ${activeMindmapTitle || 'Documind'}</title>
+                        <style>
+                            body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: sans-serif; }
+                            svg { max-width: 100%; height: auto; }
+                            @media print {
+                                @page { margin: 0; size: landscape; }
+                                body { margin: 0; }
+                            }
+                        </style>
+                    </head>
+                    <body>
+                        ${svg.outerHTML}
+                    </body>
+                </html>
+            `);
+            printWindow.document.close();
+            
+            // Wait for resources if any (usually not needed for SVG)
+            setTimeout(() => {
+                printWindow.print();
+                // printWindow.close(); // Optional: user might want to keep it
+            }, 500);
+
+            hide();
+            message.success('Mindmap sent to printer as PDF!');
+        } catch (error) {
+            console.error(error);
+            hide();
+            message.error('Failed to export PDF.');
+        }
+    };
+
+    const exportMenuItems = [
+        {
+            key: 'pdf',
+            label: 'Export as PDF',
+            icon: <FilePdfOutlined />,
+            onClick: handleExportPDF
+        },
+        {
+            key: 'svg',
+            label: 'Export as SVG',
+            icon: <DownloadOutlined />,
+            onClick: () => message.info('SVG Exporting...')
+        }
+    ];
 
     const renderAllMindmaps = () => (
         <div style={{ padding: '32px 40px', maxWidth: '1200px', margin: '0 auto', width: '100%' }}>
@@ -272,7 +321,9 @@ const MindmapPage = () => {
                 </div>
                 <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
                     <Button icon={<ShareAltOutlined />} style={{ borderRadius: '8px', fontWeight: 600 }}>Share</Button>
-                    <Button icon={<DownloadOutlined />} style={{ borderRadius: '8px', fontWeight: 600 }}>Export</Button>
+                    <Dropdown menu={{ items: exportMenuItems }} placement="bottomRight">
+                        <Button icon={<DownloadOutlined />} style={{ borderRadius: '8px', fontWeight: 600 }}>Export</Button>
+                    </Dropdown>
                     <Button type="primary" icon={<SyncOutlined />} style={{ borderRadius: '8px', fontWeight: 600 }}>Regenerate AI</Button>
                     <Button danger style={{ borderRadius: '8px', fontWeight: 600 }} onClick={() => setView('all')}>Close Mindmap</Button>
                 </div>
@@ -289,8 +340,10 @@ const MindmapPage = () => {
                     {({ zoomIn, zoomOut, resetTransform, centerView }) => (
                         <>
                             <div style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 }}>
-                                <TransformComponent wrapperStyle={{ width: '100%', height: '100%', cursor: 'grab' }} contentStyle={{ width: '2000px', height: '2000px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <Mermaid chart={sampleMindmap} />
+                                <TransformComponent wrapperStyle={{ width: '100%', height: '100%', cursor: 'grab' }} contentStyle={{ width: '2000px', height: '2000px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'radial-gradient(#e0e0e0 1px, transparent 1px)', backgroundSize: '24px 24px' }}>
+                                    <div style={{ backgroundColor: 'rgba(255,255,255,0.7)', padding: '60px', borderRadius: '40px', boxShadow: '0 20px 50px rgba(0,0,0,0.05)' }}>
+                                        <Mermaid chart={sampleMindmap} />
+                                    </div>
                                 </TransformComponent>
                             </div>
 

@@ -6,18 +6,60 @@ mermaid.initialize({
   theme: 'base',
   themeVariables: {
     fontFamily: 'Inter, -apple-system, sans-serif',
-    primaryColor: '#e6f7ff',
+    primaryColor: '#1890ff',
+    primaryTextColor: '#fff',
     primaryBorderColor: '#1890ff',
     lineColor: '#b0c4de',
-    textColor: '#111',
-    nodeBorder: '#1890ff',
-    mainBkg: '#fff',
+    secondaryColor: '#ffffff',
+    tertiaryColor: '#ffffff',
+    mainBkg: '#ffffff',
+    nodeBorder: '#e8e8e8',
+    clusterBkg: '#ffffff',
+    titleColor: '#111',
+    edgeLabelBackground: '#ffffff',
+    nodeSpacing: 80,
+    rankSpacing: 80,
   },
   mindmap: {
-      padding: 15,
-      direction: 'right'
+    useMaxWidth: true,
+    padding: 40,
   }
 });
+
+// Adding custom CSS to handle the specific "Premium" look from the image
+const style = document.createElement('style');
+style.innerHTML = `
+  .mermaid svg {
+    filter: drop-shadow(0 4px 12px rgba(0,0,0,0.05));
+  }
+  .mindmap-node rect {
+    rx: 12px;
+    ry: 12px;
+    stroke-width: 1.5px !important;
+    stroke: #d1d1d1 !important;
+    fill: #ffffff !important;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.06));
+  }
+  .mindmap-node text {
+    fill: #000000 !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.01em;
+  }
+  /* The root node (section-1) should have the blue background */
+  .mindmap-node.section-1 rect {
+    fill: #1890ff !important;
+    stroke: #096dd9 !important;
+  }
+  .mindmap-node.section-1 text {
+    fill: #ffffff !important;
+  }
+  /* Lines */
+  path.mindmap-edge {
+    stroke: #8ca6c8 !important;
+    stroke-width: 2.5px !important;
+  }
+`;
+document.head.appendChild(style);
 
 const Mermaid = ({ chart }) => {
   const containerRef = useRef(null);

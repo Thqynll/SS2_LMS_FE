@@ -16,7 +16,9 @@ import AIGeneratingModal from './AIGeneratingModal';
 import { generateQuiz,
   getDocumentList,
   getGeneratedContent,
-  getQuizzes } from '../api/axiosClient';
+  getQuizzes,
+  createEssay,
+  getEssaysOverview } from '../api/axiosClient';
 import {
   AppstoreOutlined,
   FileTextOutlined,
@@ -118,6 +120,28 @@ const GeneratedContent = () => {
         console.warn('[GeneratedContent] getGeneratedContent failed:', e.response?.status, e.message);
       }
 
+      // 4. Fetch essays using the dedicated API (since essays might not be included in generic generated content)
+      try {
+        const overviewData = await getEssaysOverview();
+        const docs = Array.isArray(overviewData) ? overviewData : (overviewData?.documents || overviewData?.data || []);
+        let allEssays = [];
+        docs.forEach(doc => {
+          const docId = parseInt((doc.document_id || doc.id), 10);
+          const docEssays = doc.essays || [doc];
+          docEssays.forEach(e => {
+            const eDocId = parseInt((e.document_id || docId), 10);
+            if (e && e.essay_id && eDocId === documentId) {
+              allEssays.push(e);
+            }
+          });
+        });
+        if (allEssays.length > 0) {
+          safeData.essays = allEssays;
+        }
+      } catch (e) {
+        console.warn('[GeneratedContent] getEssaysOverview failed:', e.message);
+      }
+
       setGeneratedInfo(safeData);
     } catch (error) {
       console.error('[GeneratedContent] Error loading data:', error);
@@ -203,6 +227,22 @@ const GeneratedContent = () => {
       console.error(error);
       setIsGenerating(false);
       const errMsg = error.response?.data?.detail || 'Failed to generate quiz.';
+      message.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
+    }
+  };
+
+  const handleGenerateEssay = async () => {
+    setIsGenerating(true);
+    try {
+      await createEssay(documentId);
+      message.success({ content: 'Essay generated successfully! 🎉', duration: 3 });
+      await fetchInfo();
+      setExpandedSection('essays');
+      setIsGenerating(false);
+    } catch (error) {
+      console.error(error);
+      setIsGenerating(false);
+      const errMsg = error.response?.data?.detail || 'Failed to generate essay.';
       message.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
     }
   };
@@ -344,7 +384,7 @@ const GeneratedContent = () => {
                 <Button onClick={handleGenerateQuiz} type="primary" icon={<QuestionCircleOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, boxShadow: '0 4px 10px rgba(24, 144, 255, 0.2)' }}>
                   Generate Quiz
                 </Button>
-                <Button icon={<EditOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, borderColor: '#d9d9d9' }}>
+                <Button onClick={handleGenerateEssay} icon={<EditOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, borderColor: '#d9d9d9' }}>
                   Generate Essay
                 </Button>
                 <Button icon={<NodeIndexOutlined />} style={{ borderRadius: 8, fontWeight: 600, height: 36, padding: '0 16px', fontSize: 13, borderColor: '#d9d9d9' }}>
@@ -526,9 +566,9 @@ const GeneratedContent = () => {
                          <div style={{ textAlign: 'center', padding: '20px', color: '#999' }}>No essays generated yet.</div>
                       ) : (
                         generatedInfo.essays.map((essay, i) => (
-                           <div key={i} style={{ padding: '14px 16px', borderRadius: 10, backgroundColor: '#fafbfc', marginBottom: 10, border: '1px solid #f0f0f0' }}>
+                           <div key={i} onClick={() => navigate('/essay')} style={{ cursor: 'pointer', padding: '14px 16px', borderRadius: 10, backgroundColor: '#fafbfc', marginBottom: 10, border: '1px solid #f0f0f0' }}>
                                 <div style={{ fontWeight: 600, fontSize: 14, color: '#222' }}>
-                                  {essay.title || `Essay ${i+1}`}
+                                  {essay.essay_title || essay.title || `Essay ${i+1}`}
                                   {!essay.last_opened && <span style={{ marginLeft: '8px', backgroundColor: '#1890ff', color: '#fff', fontSize: '10px', padding: '2px 6px', borderRadius: '4px', fontWeight: 800 }}>NEW</span>}
                                 </div>
                                 <div style={{ fontSize: 12, color: '#999', marginTop: 2 }}>{new Date(essay.created_at || new Date()).toLocaleDateString()}</div>
