@@ -8,6 +8,8 @@ const axiosClient = axios.create({
   },
 });
 
+console.log("Current API baseURL:", axiosClient.defaults.baseURL);
+
 // Attach token to every request
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
