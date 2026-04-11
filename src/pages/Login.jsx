@@ -69,7 +69,7 @@ const Login = () => {
         }}>
           <div style={{ textAlign: 'center' }}>
             <h2 style={{ fontSize: '24px', fontWeight: '800', marginBottom: '8px', color: '#111' }}>
-              Welcome Back
+              Welcome Back (Test Update)
             </h2>
             <p style={{ color: '#8c8c8c', marginBottom: '32px', fontSize: '14px' }}>
               Log in to continue your learning journey
