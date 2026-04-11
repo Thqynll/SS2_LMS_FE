@@ -1,14 +1,12 @@
 import axios from 'axios';
 
 const axiosClient = axios.create({
-  baseURL: 'http://139.59.99.212:8000',
+  baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true',
   },
 });
-
-console.log("Current API baseURL:", axiosClient.defaults.baseURL);
 
 // Attach token to every request
 axiosClient.interceptors.request.use((config) => {
