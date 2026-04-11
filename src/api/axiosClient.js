@@ -1,7 +1,7 @@
 import axios from 'axios';
-console.log("API URL:", import.meta.env.VITE_API_URL)
+
 const axiosClient = axios.create({
-  baseURL: 'http://139.59.99.212:8000',
+  baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true',
